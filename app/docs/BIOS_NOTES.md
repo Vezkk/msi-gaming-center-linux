@@ -1,0 +1,47 @@
+# BIOS / firmware interaction notes (MS-B908)
+
+Grounded in RE (`ARCHITECTURE.md` §§12–13, 16–17). These are behaviors the
+Linux port deliberately does **not** replicate — read before expecting the
+vendor app's persistence semantics.
+
+## Settings are not persisted (by design, v1)
+
+- On Windows the vendor stack round-trips LED settings through the registry
+  (`Software\MSI\WMIHookBtnFn\LEDBar`) and fan curves through registry + XML
+  (`WriteCurrentModelFanConfigToXml`). There is no registry on Linux and v1
+  writes no state files: **every LED/fan setting is lost on reboot**.
+- Re-apply after boot (CLI one-liners or the GUI Apply buttons). A systemd
+  unit for boot-time apply is future work, not v1.
+
+## Sleep (S3): firmware wins
+
+- The vendor app programs an explicit S3-sleep LED mode (`SetS3Mode`) and
+  reacts to session lock (`WTSRegisterSessionNotification`) and power events
+  (`SystemEvents_PowerModeChanged`). The Linux port does neither: on
+  suspend/resume the lights fall back to whatever the firmware dictates.
+- If LEDs misbehave after resume, re-run the last apply.
+
+## BIOS Smart Fan vs OS control (pick one)
+
+- The NCT6685D fan outputs can be driven by BIOS Smart Fan **or** by the OS
+  (via `nct6775` + `fan apply`), never both. If BIOS owns the curve, OS PWM
+  writes will appear to do nothing or will fight the firmware.
+- Before using `fan apply` on real hardware: set the CPU/system fan headers
+  to manual/software mode in BIOS setup. `fan status` shows whether the
+  driver sees the chip at all — if `ready=false` after `modprobe nct6775`,
+  BIOS may be hiding it or the driver needs `force_id` (check dmesg).
+
+## Super-IO access conflicts
+
+- Raw port-IO (`led probe`/`led set --bus=superio` via `/dev/port`) and the
+  `nct6775` driver must never drive the chip at the same time. If the driver
+  is bound, prefer it; use the raw path only with the driver unloaded.
+
+## Not ported (WMI hotkeys, MysticLight, remote)
+
+- Backlight/webcam/wireless/volume hotkeys, SuperCharger toggles, and the
+  ambient-light sensor are WMI-lib surface with no sensor logic worth
+  porting; USB fast charge already works via BIOS on Linux.
+- Motherboard RGB beyond the LED bars belongs to OpenRGB, not this port.
+- The vendor's LEDRemote TCP listener (port 8060) is intentionally absent;
+  any future remote control must bind loopback-only.

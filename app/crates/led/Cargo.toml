@@ -1,0 +1,12 @@
+[package]
+name = "msi-gc-led"
+version = "0.1.0"
+edition = "2021"
+description = "MSI LED bar HID protocol (from RE: ARCHITECTURE.md sections 12 and 15). Writes gated by msi-gc-core WriteGate."
+
+[lib]
+name = "msi_gc_led"
+crate-type = ["rlib"]
+
+[dependencies]
+msi-gc-core = { path = "../core" }

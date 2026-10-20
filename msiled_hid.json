@@ -1,0 +1,50 @@
+{
+ "open_wrapper": {
+  "function": {
+   "name": "FUN_004012c4",
+   "address": "004012c4"
+  },
+  "code": "\nint __cdecl FUN_004012c4(byte *param_1,int param_2)\n\n{\n  int iVar1;\n  \n  iVar1 = 0;\n  while (param_2 != 0) {\n    iVar1 = iVar1 + (uint)*param_1;\n    param_1 = param_1 + 1;\n    param_2 = param_2 + -1;\n  }\n  return iVar1;\n}\n\n",
+  "truncated": false
+ },
+ "write_wrapper": {
+  "function": {
+   "name": "FUN_004014a4",
+   "address": "004014a4"
+  },
+  "code": "\nvoid __cdecl FUN_004014a4(undefined4 *param_1,uint param_2,DWORD *param_3,DWORD param_4)\n\n{\n  int iVar1;\n  \n  if (0x20 < param_2) {\n    param_2 = 0x20;\n  }\n  FUN_00402ed4((undefined4 *)&DAT_0040c6fc,0xcc,0x21);\n  DAT_0040c6fc = 0;\n  FUN_00402e64((undefined4 *)&DAT_0040c6fd,param_1,param_2);\n  iVar1 = FUN_004013a4(&DAT_0040c6fc,0x21,param_3,param_4);\n  if (iVar1 != 0) {\n    *param_3 = *param_3 - 1;\n  }\n  return;\n}\n\n",
+  "truncated": false
+ },
+ "hidattr_xrefs": {
+  "items": [
+   {
+    "from": "0040169c",
+    "type": "UNCONDITIONAL_CALL",
+    "from_function": {
+     "name": "FUN_0040155c",
+     "address": "0040155c"
+    }
+   }
+  ],
+  "offset": 0,
+  "limit": 100,
+  "total": 1,
+  "has_more": false
+ },
+ "setup_xrefs": {
+  "items": [
+   {
+    "from": "004015ae",
+    "type": "UNCONDITIONAL_CALL",
+    "from_function": {
+     "name": "FUN_0040155c",
+     "address": "0040155c"
+    }
+   }
+  ],
+  "offset": 0,
+  "limit": 100,
+  "total": 1,
+  "has_more": false
+ }
+}

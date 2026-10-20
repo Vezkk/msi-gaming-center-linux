@@ -1,0 +1,79 @@
+# msi-gc.install — post-install / post-upgrade / post-remove hooks
+#
+# Things pacman cannot do in the package itself:
+#   * create /etc/sudoers.d/msi-gc with the actual installing user's name
+#   * reload udev rules
+#   * update the desktop database
+
+post_install() {
+  _setup_sudoers
+  _reload_udev
+  _update_desktop_db
+  _print_instructions
+}
+
+post_upgrade() {
+  _setup_sudoers
+  _reload_udev
+  _update_desktop_db
+}
+
+post_remove() {
+  rm -f /etc/sudoers.d/msi-gc
+  _reload_udev
+  _update_desktop_db
+}
+
+_setup_sudoers() {
+  # Detect the user who invoked pacman (prefer logname, fall back to SUDO_USER)
+  local user
+  user="$(logname 2>/dev/null || true)"
+  [[ -z "$user" ]] && user="${SUDO_USER:-}"
+
+  if [[ -n "$user" ]]; then
+    cat > /etc/sudoers.d/msi-gc <<EOF
+# MSI Gaming Center Linux — per-command elevation for the GUI.
+# The GUI never runs as root. `sudo -n msi-gc` is non-interactive;
+# without this rule every LED/fan/HDD button fails silently.
+$user ALL=(ALL) NOPASSWD: /usr/bin/msi-gc
+EOF
+    chmod 0440 /etc/sudoers.d/msi-gc
+    if command -v visudo >/dev/null 2>&1; then
+      visudo -cf /etc/sudoers.d/msi-gc >/dev/null 2>&1 || rm -f /etc/sudoers.d/msi-gc
+    fi
+  else
+    echo "==> msi-gc: could not detect installing user."
+    echo "==> Create /etc/sudoers.d/msi-gc manually (0440):"
+    echo "==>   <your-user> ALL=(ALL) NOPASSWD: /usr/bin/msi-gc"
+  fi
+}
+
+_reload_udev() {
+  if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+    udevadm trigger 2>/dev/null || true
+  fi
+}
+
+_update_desktop_db() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications 2>/dev/null || true
+  fi
+}
+
+_print_instructions() {
+  cat <<'EOF'
+
+==> msi-gc installed.
+    Launch:  msi-gc-gui   (app menu or terminal)
+    CLI:     msi-gc       (reads: no sudo; writes: sudo msi-gc ...)
+
+    The GUI never runs as root. Write buttons (LED / HDD / fan) are
+    elevated per-command via `sudo -n`, guarded by the backend WriteGate
+    (root + MSI model match). If a button does nothing, check that
+    /etc/sudoers.d/msi-gc exists and visudo validates it.
+
+    Docs: /usr/share/doc/msi-gc/
+
+EOF
+}

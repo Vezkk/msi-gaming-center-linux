@@ -1,0 +1,890 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<root>
+  <FanConfigList version="0.0.1.7">
+    <FanConfig modelName="B919" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <GpuInfo vendorId="10DE" deviceId="1B81" subSystemId="3301" description="GTX 1070 ITX"/>
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="65" duty="45"/>
+        <FanCurvePoint temperature="77" duty="53"/>
+        <FanCurvePoint temperature="83" duty="62"/>
+        <FanCurvePoint temperature="89" duty="62"/>
+        <FanCurvePoint temperature="93" duty="90"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+        <FanCriticalPoint temperature="96" duty="100" tolerance="2"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B919" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="65" duty="45"/>
+        <FanCurvePoint temperature="77" duty="53"/>
+        <FanCurvePoint temperature="83" duty="53"/>
+        <FanCurvePoint temperature="89" duty="62"/>
+        <FanCurvePoint temperature="93" duty="90"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+        <FanCriticalPoint temperature="96" duty="100" tolerance="2"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B920" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan0"/>
+      <GpuInfo vendorId="10DE" deviceId="1B81" subSystemId="3301" description="GTX 1070 ITX"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="55" duty="25"/>
+        <FanCurvePoint temperature="70" duty="50"/>
+        <FanCurvePoint temperature="81" duty="53"/>
+        <FanCurvePoint temperature="85" duty="60"/>
+        <FanCurvePoint temperature="98" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="95" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B920" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan0"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="55" duty="25"/>
+        <FanCurvePoint temperature="70" duty="45"/>
+        <FanCurvePoint temperature="80" duty="50"/>
+        <FanCurvePoint temperature="98" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="95" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B907" chipsetInfo="Z370" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="62" duty="45"/>
+        <FanCurvePoint temperature="83" duty="50"/>
+        <FanCurvePoint temperature="93" duty="91"/>
+        <FanCriticalPoint temperature="99" duty="100" tolerance="0"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="26"/>
+        <FanCurvePoint temperature="62" duty="43"/>
+        <FanCurvePoint temperature="83" duty="45"/>
+        <FanCurvePoint temperature="95" duty="86"/>
+        <FanCriticalPoint temperature="99" duty="100" tolerance="0"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="65" duty="25"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="26"/>
+        <FanCurvePoint temperature="100" duty="26"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B918" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="62" duty="45"/>
+        <FanCurvePoint temperature="83" duty="50"/>
+        <FanCurvePoint temperature="93" duty="91"/>
+        <FanCriticalPoint temperature="99" duty="100" tolerance="0"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="26"/>
+        <FanCurvePoint temperature="62" duty="43"/>
+        <FanCurvePoint temperature="83" duty="45"/>
+        <FanCurvePoint temperature="95" duty="86"/>
+        <FanCriticalPoint temperature="99" duty="100" tolerance="0"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="65" duty="25"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="26"/>
+        <FanCurvePoint temperature="100" duty="26"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B917" chipsetInfo="" cpuType="KSeries" coolerType="All" ioController="NCT6685D" defaultKnobMode="Overclocking">
+      <FanInfo nameType="Cpu" indexList="Fan1,Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="35"/>
+        <FanCurvePoint temperature="84" duty="60"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu"  temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="35"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu"  temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B917" chipsetInfo="" cpuType="Normal" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1,Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="35"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu"  temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="35"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu"  temperatureTolerance="0">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B913" chipsetInfo="Z270" cpuType="All" coolerType="Water" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan0,Fan1"/>
+      <FanInfo nameType="System" indexList="Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="68" duty="37"/>
+        <FanCurvePoint temperature="88" duty="50"/>
+        <FanCurvePoint temperature="96" duty="54"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="96" duty="45"/>
+        <FanCurvePoint temperature="99" duty="45"/>
+        <FanCurvePoint temperature="99" duty="45"/>
+        <!--<FanCriticalPoint temperature="99" duty="45" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="68" duty="37"/>
+        <FanCurvePoint temperature="88" duty="50"/>
+        <FanCurvePoint temperature="96" duty="54"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="96" duty="45"/>
+        <FanCurvePoint temperature="99" duty="45"/>
+        <FanCurvePoint temperature="99" duty="45"/>
+        <!--<FanCriticalPoint temperature="99" duty="45" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="60" duty="25"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="100" duty="35"/>
+        <FanCurvePoint temperature="100" duty="35"/>
+        <!--<FanCriticalPoint temperature="100" duty="35" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="30" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <!--<FanCriticalPoint temperature="100" duty="25" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B913" chipsetInfo="Z270" cpuType="All" coolerType="Air" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan0,Fan1"/>
+      <FanInfo nameType="System" indexList="Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="68" duty="44"/>
+        <FanCurvePoint temperature="85" duty="59"/>
+        <FanCurvePoint temperature="89" duty="59"/>
+        <!--<FanCriticalPoint temperature="96" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="89" duty="45"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+        <!--<FanCriticalPoint temperature="96" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="68" duty="44"/>
+        <FanCurvePoint temperature="85" duty="59"/>
+        <FanCurvePoint temperature="89" duty="59"/>
+        <!--<FanCriticalPoint temperature="96" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="89" duty="45"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+        <!--<FanCriticalPoint temperature="96" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="60" duty="25"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="100" duty="35"/>
+        <FanCurvePoint temperature="100" duty="35"/>
+        <!--<FanCriticalPoint temperature="100" duty="35" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="30" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <!--<FanCriticalPoint temperature="100" duty="25" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B913" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6795D" description="H110">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="75" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="75" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="75" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="75" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="35"/>
+        <FanCurvePoint temperature="80" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <!--<FanCriticalPoint temperature="100" duty="45" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="65" duty="35"/>
+        <FanCurvePoint temperature="80" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <!--<FanCriticalPoint temperature="100" duty="45" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B912" chipsetInfo="" cpuType="KSeries" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1,Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan3"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="66" duty="30"/>
+        <FanCurvePoint temperature="81" duty="40"/>
+        <FanCurvePoint temperature="83" duty="75"/>
+        <FanCurvePoint temperature="90" duty="85"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu"  temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="86" duty="30"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu"  temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B912" chipsetInfo="" cpuType="Normal" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1,Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan3"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="86" duty="30"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu"  temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="86" duty="30"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu"  temperatureTolerance="3">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B910" chipsetInfo="B250" cpuType="KSeries" coolerType="All" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="40"/>
+        <FanCurvePoint temperature="85" duty="50"/>
+        <FanCurvePoint temperature="97" duty="75"/>
+        <!--<FanCriticalPoint temperature="98" duty="100" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="85" duty="40"/>
+        <FanCurvePoint temperature="97" duty="60"/>
+        <!--<FanCriticalPoint temperature="98" duty="70" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="40"/>
+        <FanCurvePoint temperature="85" duty="50"/>
+        <FanCurvePoint temperature="97" duty="75"/>
+        <!--<FanCriticalPoint temperature="98" duty="100" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="85" duty="40"/>
+        <FanCurvePoint temperature="97" duty="60"/>
+        <!--<FanCriticalPoint temperature="98" duty="70" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu" temperatureTolerance="0">
+        <FanCurvePoint temperature="70" duty="25"/>
+        <FanCurvePoint temperature="80" duty="30"/>
+        <FanCurvePoint temperature="99" duty="40"/>
+        <FanCurvePoint temperature="99" duty="40"/>
+        <!--<FanCriticalPoint temperature="99" duty="40" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System" temperatureTolerance="0">
+        <FanCurvePoint temperature="70" duty="25"/>
+        <FanCurvePoint temperature="80" duty="30"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+        <!--<FanCriticalPoint temperature="99" duty="35" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B910" chipsetInfo="B250" cpuType="Normal" coolerType="All" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="40"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="90" duty="50"/>
+        <!--<FanCriticalPoint temperature="98" duty="100" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="90" duty="45"/>
+        <!--<FanCriticalPoint temperature="98" duty="60" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="40"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="90" duty="50"/>
+        <!--<FanCriticalPoint temperature="98" duty="100" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System" temperatureTolerance="2">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="90" duty="45"/>
+        <!--<FanCriticalPoint temperature="98" duty="60" tolerance="3"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu" temperatureTolerance="0">
+        <FanCurvePoint temperature="70" duty="25"/>
+        <FanCurvePoint temperature="80" duty="30"/>
+        <FanCurvePoint temperature="99" duty="40"/>
+        <FanCurvePoint temperature="99" duty="40"/>
+        <!--<FanCriticalPoint temperature="99" duty="40" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System" temperatureTolerance="0">
+        <FanCurvePoint temperature="70" duty="25"/>
+        <FanCurvePoint temperature="80" duty="30"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+        <FanCurvePoint temperature="99" duty="35"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B909" chipsetInfo="Z270" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1" temperatureWeightList="0_100"/>
+      <FanInfo nameType="System" indexList="Fan0" temperatureWeightList="0_100"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu" description="4.8G">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="63" duty="35"/>
+        <FanCurvePoint temperature="92" duty="40"/>
+        <FanCurvePoint temperature="95" duty="63"/>
+        <FanCurvePoint temperature="98" duty="66"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System" description="4.8G">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="63" duty="45"/>
+        <FanCurvePoint temperature="87" duty="55"/>
+        <FanCurvePoint temperature="94" duty="75"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu" description="4.5G">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="63" duty="35"/>
+        <FanCurvePoint temperature="92" duty="35"/>
+        <FanCurvePoint temperature="96" duty="35"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System" description="4.5G">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="63" duty="45"/>
+        <FanCurvePoint temperature="87" duty="50"/>
+        <FanCurvePoint temperature="94" duty="60"/>
+        <FanCurvePoint temperature="98" duty="70"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="100" duty="20"/>
+        <!--<FanCriticalPoint temperature="95" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="65" duty="45"/>
+        <!--<FanCriticalPoint temperature="95" duty="100" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B908" chipsetInfo="" cpuType="KSeries" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="69" duty="55"/>
+        <FanCurvePoint temperature="89" duty="55"/>
+        <FanCurvePoint temperature="93" duty="65"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="82" duty="45"/>
+        <FanCurvePoint temperature="84" duty="60"/>
+        <FanCurvePoint temperature="88" duty="70"/>
+        <FanCurvePoint temperature="90" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B908" chipsetInfo="" cpuType="Normal" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="82" duty="45"/>
+        <FanCurvePoint temperature="84" duty="60"/>
+        <FanCurvePoint temperature="88" duty="70"/>
+        <FanCurvePoint temperature="90" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B907" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="67" duty="41"/>
+        <FanCurvePoint temperature="85" duty="45"/>
+        <FanCurvePoint temperature="90" duty="51"/>
+        <FanCurvePoint temperature="93" duty="63"/>
+        <FanCurvePoint temperature="98" duty="71"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="45" duty="30"/>
+        <FanCurvePoint temperature="61" duty="45"/>
+        <FanCurvePoint temperature="78" duty="45"/>
+        <FanCurvePoint temperature="90" duty="51"/>
+        <FanCurvePoint temperature="95" duty="60"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="65" duty="25"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B090" chipsetInfo="B150" cpuType="All" coolerType="All" ioController="NCT6685D" description="MI2C">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="78" duty="45"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B090" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D" description="MIB">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="84" duty="45"/>
+        <FanCurvePoint temperature="90" duty="55"/>
+        <FanCurvePoint temperature="95" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B906" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan0"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="55" duty="25"/>
+        <FanCurvePoint temperature="65" duty="33"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="88" duty="48"/>
+        <FanCurvePoint temperature="98" duty="60"/>
+        <FanCurvePoint temperature="100" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="95" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B905" chipsetInfo="Z170" cpuType="All" coolerType="Water" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="59" duty="35"/>
+        <FanCurvePoint temperature="85" duty="45"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+        <!--<FanCriticalPoint temperature="96" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="59" duty="45"/>
+        <FanCurvePoint temperature="85" duty="45"/>
+        <FanCurvePoint temperature="95" duty="60"/>
+        <!--<FanCriticalPoint temperature="100" duty="60" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="59" duty="35"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="96" duty="87"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="45" duty="25"/>
+        <FanCurvePoint temperature="59" duty="45"/>
+        <FanCurvePoint temperature="70" duty="45"/>
+        <FanCurvePoint temperature="96" duty="45"/>
+        <!--<FanCriticalPoint temperature="100" duty="45" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="35"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+        <FanCurvePoint temperature="100" duty="40"/>
+        <!--<FanCriticalPoint temperature="100" duty="40" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="30" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <FanCurvePoint temperature="100" duty="25"/>
+        <!--<FanCriticalPoint temperature="100" duty="25" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B905" chipsetInfo="" cpuType="All" coolerType="Air" ioController="NCT6795D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0,Fan2,Fan3,Fan4,Fan5"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="57" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="32" duty="44"/>
+        <FanCurvePoint temperature="57" duty="56"/>
+        <FanCurvePoint temperature="81" duty="60"/>
+        <FanCurvePoint temperature="93" duty="74"/>
+        <!--<FanCriticalPoint temperature="99" duty="100" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="35"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <!--<FanCriticalPoint temperature="100" duty="45" tolerance="0"/>-->
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="65" duty="35"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <FanCurvePoint temperature="100" duty="45"/>
+        <!--<FanCriticalPoint temperature="100" duty="45" tolerance="0"/>-->
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B903" chipsetInfo="" cpuType="KSeries" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="93" duty="70"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="85" duty="30"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="80" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B903" chipsetInfo="" cpuType="Normal" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan4"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="10"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+        <FanCurvePoint temperature="80" duty="40"/>
+        <FanCurvePoint temperature="92" duty="56"/>
+        <FanCurvePoint temperature="93" duty="70"/>
+        <FanCurvePoint temperature="96" duty="70"/>
+        <FanCurvePoint temperature="97" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="40" duty="15"/>
+        <FanCurvePoint temperature="70" duty="35"/>
+        <FanCurvePoint temperature="82" duty="40"/>
+        <FanCurvePoint temperature="83" duty="45"/>
+        <FanCurvePoint temperature="88" duty="45"/>
+        <FanCurvePoint temperature="90" duty="70"/>
+        <FanCurvePoint temperature="96" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="70" duty="30"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="40" duty="15"/>
+        <FanCurvePoint temperature="70" duty="25"/>
+        <FanCurvePoint temperature="80" duty="25"/>
+        <FanCurvePoint temperature="100" duty="35"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="50" duty="20"/>
+        <FanCurvePoint temperature="100" duty="30"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B902" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanInfo nameType="System" indexList="Fan0"/>
+      <FanCurve knobMode="Overclocking" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="64" duty="45"/>
+        <FanCurvePoint temperature="81" duty="55"/>
+        <FanCurvePoint temperature="84" duty="65"/>
+        <FanCurvePoint temperature="100" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Overclocking" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="50"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="85" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="64" duty="45"/>
+        <FanCurvePoint temperature="81" duty="55"/>
+        <FanCurvePoint temperature="84" duty="65"/>
+        <FanCurvePoint temperature="100" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Gaming" nameType="System">
+        <FanCurvePoint temperature="50" duty="25"/>
+        <FanCurvePoint temperature="66" duty="50"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="85" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="58" duty="25"/>
+        <FanCurvePoint temperature="63" duty="45"/>
+        <FanCurvePoint temperature="72" duty="45"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="System">
+        <FanCurvePoint temperature="58" duty="25"/>
+        <FanCurvePoint temperature="63" duty="50"/>
+        <FanCurvePoint temperature="72" duty="100"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B901" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="78" duty="45"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B09011" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D" description="MI">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="78" duty="45"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+    <FanConfig modelName="B09012" chipsetInfo="" cpuType="All" coolerType="All" ioController="NCT6685D" description="MI">
+      <FanInfo nameType="Cpu" indexList="Fan1"/>
+      <FanCurve knobMode="Gaming" nameType="Cpu">
+        <FanCurvePoint temperature="45" duty="20"/>
+        <FanCurvePoint temperature="66" duty="40"/>
+        <FanCurvePoint temperature="78" duty="45"/>
+        <FanCurvePoint temperature="80" duty="75"/>
+        <FanCurvePoint temperature="95" duty="100"/>
+      </FanCurve>
+      <FanCurve knobMode="Silent" nameType="Cpu">
+        <FanCurvePoint temperature="65" duty="20"/>
+        <FanCurvePoint temperature="80" duty="35"/>
+      </FanCurve>
+    </FanConfig>
+  </FanConfigList>
+</root>

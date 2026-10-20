@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8" ?> 
+<GameList>
+  <Game Name ="英雄聯盟" ExecuteFileName ="League of Legends"/>
+  <Game Name ="Grand Theft Auto V" ExecuteFileName ="GTA5"/>
+  <Game Name ="Resident Evil 6" ExecuteFileName ="BH6"/>
+  <Game Name ="Diablo III" ExecuteFileName ="diablo iii"/>
+  <Game Name ="Heroes of the Storm" ExecuteFileName ="heroesofthestorm_x64"/>
+  <Game Name ="Witcher 3" ExecuteFileName ="witcher3"/>
+  <Game Name ="Battlefield 4" ExecuteFileName ="bf4"/>
+  <Game Name ="Battlefield 4" ExecuteFileName ="bf4_x86"/>
+  <Game Name ="Team Fortress 2" ExecuteFileName ="hl2"/>
+  <Game Name ="Dota 2" ExecuteFileName ="dota2"/>
+  <Game Name ="Warframe" ExecuteFileName ="Warframe.x64"/>
+  <Game Name ="Middle-earth: Shadow of Mordor" ExecuteFileName ="ShadowOfMordor"/>
+  <Game Name ="Assassin’s Creed Unity" ExecuteFileName ="ACU"/>
+  <Game Name ="Assassin's Creed Syndicate" ExecuteFileName ="ACS"/>
+  <Game Name ="Tom Clancy's Rainbow Six Siege" ExecuteFileName ="RainbowSix"/>
+  <Game Name ="Fallout 4" ExecuteFileName ="Fallout4"/>
+  <Game Name ="The Elder Scrolls Online" ExecuteFileName ="eso"/>
+  <Game Name ="Total War: ATTILA" ExecuteFileName ="Attila"/>
+  <Game Name ="Watch_Dogs" ExecuteFileName ="watch_dogs"/>
+  <Game Name ="Counter-Strike: Global Offensive" ExecuteFileName ="csgo"/>
+</GameList>

@@ -1,0 +1,92 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<root>
+  <CpuConfigList version="0.0.1.3">
+    <CpuConfig modelName="B917" chipsetInfo="Z370" cpuName="I7-8700K" ioController="NCT6685D" defaultKnobMode="Overclocking">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x03" getDataVerifyBit="1" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreIccMax="138" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="47,46,45,44,44,43" powerTimeWindow="16" />
+      <CpuSetting knobMode="Overclocking" coreIccMax="172.5" powerMax="115" shortPowerMax="143.75" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="50,49,48,48,48,44" powerTimeWindow="16" />
+    </CpuConfig>
+    <CpuConfig modelName="B913" chipsetInfo="Z270" cpuName="I5-7600K" ioController="NCT6795D" coolerType="Water">
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="45" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="45,45,45,45" />
+    </CpuConfig>
+    <CpuConfig modelName="B913" chipsetInfo="Z270" cpuName="I7-7700K" ioController="NCT6795D" coolerType="Water">
+      <CpuSetting knobMode="Gaming" coreRatio="45" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="45,45,45,45" />
+      <CpuSetting knobMode="Overclocking" coreRatio="48" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="48,48,48,48" />
+    </CpuConfig>
+    <CpuConfig modelName="B912" chipsetInfo="Z270" cpuName="I7-7700K" ioController="NCT6685D">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x03" getDataVerifyBit="1" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="45" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="45,45,45,45" />
+      <CpuSetting knobMode="Overclocking" coreRatio="48" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="48,48,48,48" />
+    </CpuConfig>
+    <CpuConfig modelName="B909" chipsetInfo="Z270" cpuName="I5-7600K" ioController="NCT6685D">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+      <!--there has another overclocking level for obsoleted OC project, but not applied for this feature-->
+      <!--<CpuSetting mode="" coreRatio="45" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" />-->
+    </CpuConfig>
+    <CpuConfig modelName="B909" chipsetInfo="Z270" cpuName="I7-7700K" ioController="NCT6685D">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="45" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="45,45,45,45" />
+      <CpuSetting knobMode="Overclocking" coreRatio="45" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="45,45,45,45" />
+      <!--<CpuSetting mode="" coreRatio="48" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" />-->
+    </CpuConfig>
+    <CpuConfig modelName="B909" chipsetInfo="Z270" cpuName="I5-6600K" ioController="NCT6685D">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="39" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="39,39,39,39"  />
+      <CpuSetting knobMode="Overclocking" coreRatio="39" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="39,39,39,39"  />
+    </CpuConfig>
+    <CpuConfig modelName="B909" chipsetInfo="Z270" cpuName="I7-6700K" ioController="NCT6685D">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+    </CpuConfig>
+    <CpuConfig modelName="B905" chipsetInfo="" cpuName="I5-7600K" ioController="NCT6795D">
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="45" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="45,45,45,45" />
+    </CpuConfig>
+    <CpuConfig modelName="B905" chipsetInfo="" cpuName="I7-7700K" ioController="NCT6795D">
+      <CpuSetting knobMode="Gaming" coreRatio="45" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="45,45,45,45" />
+      <CpuSetting knobMode="Overclocking" coreRatio="48" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="48,48,48,48" />
+    </CpuConfig>
+    <CpuConfig modelName="B905" chipsetInfo="" cpuName="I5-6600K" ioController="NCT6795D">
+      <CpuSetting knobMode="Gaming" coreRatio="39" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="39,39,39,39"  />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+    </CpuConfig>
+    <CpuConfig modelName="B905" chipsetInfo="" cpuName="I7-6700K" ioController="NCT6795D">
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="44" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="44,44,44,44" />
+    </CpuConfig>
+    <CpuConfig modelName="B903" chipsetInfo="" cpuName="I5-6600K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x03" getDataVerifyBit="1" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="39" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="39,39,39,39"  />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+    </CpuConfig>
+    <CpuConfig modelName="B903" chipsetInfo="" cpuName="I7-6700K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x03" getDataVerifyBit="1" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="95" shortPowerMax="118.75" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="46" coreIccMax="0" powerMax="115" shortPowerMax="143" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="46,46,46,46" />
+    </CpuConfig>
+    <CpuConfig modelName="B902" chipsetInfo="" cpuName="I5-7600K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+    </CpuConfig>
+    <CpuConfig modelName="B902" chipsetInfo="" cpuName="I7-7700K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="45" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="45,45,45,45" />
+      <CpuSetting knobMode="Overclocking" coreRatio="45" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="45,45,45,45" />
+    </CpuConfig>
+    <CpuConfig modelName="B902" chipsetInfo="" cpuName="I5-6600K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="39" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="39,39,39,39" />
+      <CpuSetting knobMode="Overclocking" coreRatio="39" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="39,39,39,39"  />
+    </CpuConfig>
+    <CpuConfig modelName="B902" chipsetInfo="" cpuName="I7-6700K" ioController="NCT6685D" description="Z170">
+      <GpioHardwareButton getPageOffset="0x02" getIndexOffset="0xD4" getDataOffset="0x05" getDataVerifyBit="0" setPageOffset="0x08" setIndexOffset="0x0B" setDataOffset="0x07" setDataSettingBit="1" />
+      <CpuSetting knobMode="Gaming" coreRatio="42" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="Balanced" activeCoresRatio="42,42,42,42" />
+      <CpuSetting knobMode="Overclocking" coreRatio="42" coreIccMax="0" powerMax="0" shortPowerMax="0" isShortPowerMaxEnabled="True" powerPlan="HighPerformance" activeCoresRatio="42,42,42,42" />
+    </CpuConfig>
+  </CpuConfigList>
+</root>

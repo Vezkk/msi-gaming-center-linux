@@ -1,0 +1,640 @@
+// msi-gc-gui: Qt6 control-panel shell for the MSI Gaming Center Linux port.
+// Tabs shell out to the `msi-gc` Rust CLI (see ../crates/cli).
+// Reads are free; writes (LED Apply, LED on/off, HDD LED, Fan Apply) shell out
+// with --allow-writes and the backend still enforces its own WriteGate
+// (root + MSI model match), so they fail closed with a clear message.
+// Log style: every tab's CLI output area is HIDDEN unless the user enables
+// "Enable logs" in the Settings tab; then the log appears under the buttons.
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QColor>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QDebug>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFontDatabase>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPixmap>
+#include <QPlainTextEdit>
+#include <QPoint>
+#include <QProcess>
+#include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <cstdlib>
+#include <unistd.h>
+
+#include "../sudohelper.h"
+
+static void setSetting(const QString &key, const QVariant &value) {
+    QSettings s;
+    s.setValue(key, value);
+}
+
+class SettingsTab;
+
+/// LED control panel: power toggles, live color indicator, quick colors and
+/// favorites. Every change applies automatically in real time — there is no
+/// manual Apply button. The log view stays hidden until Settings -> Enable
+/// logs turns it on (it then appears under these buttons).
+class LedTab : public QWidget {
+    Q_OBJECT
+public:
+    explicit LedTab(QWidget *parent = nullptr) : QWidget(parent) {
+        auto *layout = new QVBoxLayout(this);
+        layout->setSpacing(8);
+
+        // ---- Power toggles ----
+        auto *powerRow = new QHBoxLayout();
+        m_rgbToggle = new QPushButton(tr("RGB Lights — OFF"), this);
+        m_rgbToggle->setCheckable(true);
+        m_rgbToggle->setChecked(false);
+        m_rgbToggle->setMinimumHeight(34);
+        m_hddToggle = new QPushButton(tr("HDD Activity — OFF"), this);
+        m_hddToggle->setCheckable(true);
+        m_hddToggle->setChecked(false);
+        m_hddToggle->setMinimumHeight(34);
+        updateToggleStyle(m_rgbToggle, false);
+        updateToggleStyle(m_hddToggle, false);
+        powerRow->addWidget(m_rgbToggle);
+        powerRow->addWidget(m_hddToggle);
+        powerRow->addStretch();
+        layout->addLayout(powerRow);
+
+        // ---- Active color indicator ----
+        auto *activeRow = new QHBoxLayout();
+        activeRow->addWidget(new QLabel(tr("Active color:"), this));
+        m_swatch = new QLabel(this);
+        m_swatch->setFixedSize(34, 22);
+        m_swatch->setFrameShape(QLabel::Box);
+        m_hexLabel = new QLabel(QStringLiteral("#400000"), this);
+        m_hexLabel->setMinimumWidth(70);
+        auto *pickBtn = new QPushButton(tr("Pick color…"), this);
+        activeRow->addWidget(m_swatch);
+        activeRow->addWidget(m_hexLabel);
+        activeRow->addWidget(pickBtn);
+        activeRow->addStretch();
+        layout->addLayout(activeRow);
+
+        // ---- Bus / mode (secondary) ----
+        auto *modeRow = new QHBoxLayout();
+        modeRow->addWidget(new QLabel(tr("Bus:"), this));
+        m_bus = new QComboBox(this);
+        m_bus->addItem(QStringLiteral("superio")); // this PC's Super-IO path
+        m_bus->addItem(QStringLiteral("hid"));     // MCU LED-bar boards
+        modeRow->addWidget(m_bus);
+        modeRow->addWidget(new QLabel(tr("Effect:"), this));
+        m_mode = new QComboBox(this);
+        m_mode->addItem(QStringLiteral("Static"), 0);
+        m_mode->addItem(QStringLiteral("Rainbow"), 1);
+        m_mode->addItem(QStringLiteral("Breathing"), 2);
+        m_mode->setToolTip(tr("Super-IO effect (verified live: 0 static, 1 rainbow, 2 breathing)"));
+        modeRow->addWidget(m_mode);
+        modeRow->addStretch();
+        layout->addLayout(modeRow);
+
+        // ---- RGB spinboxes ----
+        auto *rgbRow = new QHBoxLayout();
+        rgbRow->addWidget(new QLabel(tr("RGB:"), this));
+        static const char *const names[3] = {"R:", "G:", "B:"};
+        for (int i = 0; i < 3; ++i) {
+            m_rgb[i] = new QSpinBox(this);
+            m_rgb[i]->setRange(0, 255);
+            m_rgb[i]->setPrefix(QString::fromLatin1(names[i]));
+            // Sensible default: dim red (single-zone, low-brightness first try).
+            m_rgb[i]->setValue(i == 0 ? 64 : 0);
+            rgbRow->addWidget(m_rgb[i]);
+            connect(m_rgb[i], &QSpinBox::valueChanged, this, &LedTab::colorChanged);
+        }
+        rgbRow->addStretch();
+        layout->addLayout(rgbRow);
+
+        // ---- Quick colors ----
+        auto *qcGroup = new QGroupBox(tr("Quick colors (click to apply)"), this);
+        auto *qc = new QGridLayout(qcGroup);
+        static const struct { const char *name; int r, g, b; } quick[] = {
+            {"Red", 255, 0, 0}, {"Green", 0, 255, 0}, {"Blue", 0, 0, 255},
+            {"White", 255, 255, 255}, {"Yellow", 255, 255, 0},
+            {"Cyan", 0, 255, 255}, {"Magenta", 255, 0, 255},
+            {"Orange", 255, 165, 0}, {"Purple", 128, 0, 128}, {"Pink", 255, 192, 203}
+        };
+        const int cols = 5;
+        const int quickCount = sizeof(quick) / sizeof(quick[0]);
+        for (int i = 0; i < quickCount; ++i) {
+            QColor c(quick[i].r, quick[i].g, quick[i].b);
+            auto *btn = makeColorButton(quick[i].name, c);
+            connect(btn, &QPushButton::clicked, this, [this, c] { applyNow(c, 0); });
+            qc->addWidget(btn, i / cols, i % cols);
+        }
+        layout->addWidget(qcGroup);
+
+        // ---- Favorites ----
+        auto *favGroup = new QGroupBox(tr("Favorites (left-click apply, right-click edit)"), this);
+        m_favGrid = new QGridLayout(favGroup);
+        m_favGrid->setSpacing(6);
+        for (int i = 0; i < 10; ++i) {
+            m_favs[i].used = false;
+            m_favBtns[i] = makeColorButton(QStringLiteral("Empty %1").arg(i + 1), QColor(70, 70, 70));
+            m_favBtns[i]->setProperty("favIndex", i);
+            connect(m_favBtns[i], &QPushButton::clicked, this, [this, i] { favoriteClicked(i); });
+            m_favBtns[i]->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(m_favBtns[i], &QWidget::customContextMenuRequested, this,
+                    [this, i](const QPoint &pos) { favoriteContextMenu(i, pos); });
+            m_favGrid->addWidget(m_favBtns[i], i / cols, i % cols);
+        }
+        layout->addWidget(favGroup);
+
+        // ---- Always-visible status line ----
+        m_statusLabel = new QLabel(tr("Ready"), this);
+        m_statusLabel->setStyleSheet(QStringLiteral("color: palette(text); font-size: 12px;"));
+        m_statusLabel->setWordWrap(true);
+        layout->addWidget(m_statusLabel);
+
+        // ---- Refresh + log ----
+        m_refreshBtn = new QPushButton(tr("Refresh"), this);
+        m_view = new QPlainTextEdit(this);
+        m_view->setReadOnly(true);
+        m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        layout->addWidget(m_refreshBtn);
+        layout->addWidget(m_view);
+
+        connect(m_refreshBtn, &QPushButton::clicked, this, &LedTab::refresh);
+        connect(pickBtn, &QPushButton::clicked, this, &LedTab::pickColor);
+        connect(m_rgbToggle, &QPushButton::toggled, this, &LedTab::toggleRgb);
+        connect(m_hddToggle, &QPushButton::toggled, this, &LedTab::toggleHdd);
+        connect(m_mode, &QComboBox::currentIndexChanged, this, &LedTab::colorChanged);
+
+        m_applyTimer.setSingleShot(true);
+        connect(&m_applyTimer, &QTimer::timeout, this, &LedTab::doAutoApply);
+
+        loadFavorites();
+        refreshFavorites();
+        updateSwatch();
+    }
+public slots:
+    void refresh() { m_view->setPlainText(msigcRunCli({QStringLiteral("led"), QStringLiteral("list")})); setStatus(tr("Refreshed")); }
+    void setLogsVisible(bool on) {
+        m_view->setVisible(on);
+        m_refreshBtn->setEnabled(on);
+        if (on) refresh();
+    }
+private slots:
+    /// User tweaked a spinbox or the effect mode: debounce, then apply live.
+    void colorChanged() { m_applyTimer.start(200); }
+    void doAutoApply() {
+        QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
+        applyNow(c, m_mode->currentData().toInt());
+    }
+    void pickColor() {
+        const QColor current(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
+        const QColor c = QColorDialog::getColor(current, this, tr("Pick LED color"));
+        if (!c.isValid()) {
+            return; // cancelled — keep current values
+        }
+        applyNow(c, m_mode->currentData().toInt());
+    }
+    void toggleRgb(bool on) {
+        msigcLog("toggleRgb", on ? "clicked ON" : "clicked OFF");
+        const QString out = msigcRunSudoCli({QStringLiteral("led"), on ? QStringLiteral("on") : QStringLiteral("off"),
+                                        QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")}, this);
+        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        if (ok) {
+            updateToggleStyle(m_rgbToggle, on);
+            setStatus(tr("RGB lights %1").arg(on ? tr("on") : tr("off")), false);
+        } else {
+            updateToggleStyle(m_rgbToggle, !on); // revert: command failed, keep old state
+            QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
+            setStatus(out, true);
+        }
+        m_view->setPlainText(out);
+    }
+    void toggleHdd(bool on) {
+        msigcLog("toggleHdd", on ? "clicked ON" : "clicked OFF");
+        const QString out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("hdd"),
+                                        on ? QStringLiteral("--on") : QStringLiteral("--off"),
+                                        QStringLiteral("--allow-writes")}, this);
+        const bool ok = out.startsWith(QStringLiteral("hdd led"));
+        if (ok) {
+            updateToggleStyle(m_hddToggle, on);
+            setStatus(tr("HDD activity %1").arg(on ? tr("on") : tr("off")), false);
+        } else {
+            updateToggleStyle(m_hddToggle, !on);
+            QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
+            setStatus(out, true);
+        }
+        m_view->setPlainText(out);
+    }
+    void favoriteClicked(int index) {
+        if (!m_favs[index].used) {
+            setFavorite(index);
+            return;
+        }
+        applyNow(m_favs[index].color, m_mode->currentData().toInt());
+    }
+    void favoriteContextMenu(int index, const QPoint &pos) {
+        QMenu menu(this);
+        if (m_favs[index].used) {
+            menu.addAction(tr("Apply"), this, [this, index] { favoriteClicked(index); });
+            menu.addAction(tr("Edit…"), this, [this, index] { editFavorite(index); });
+            menu.addAction(tr("Clear"), this, [this, index] { clearFavorite(index); });
+        } else {
+            menu.addAction(tr("Save current color as “%1”").arg(index + 1), this,
+                           [this, index] { setFavorite(index); });
+        }
+        menu.exec(m_favBtns[index]->mapToGlobal(pos));
+    }
+    void setFavorite(int index) { editFavoriteDialog(index); refreshFavorites(); saveFavorites(); }
+    void editFavorite(int index) { editFavoriteDialog(index); refreshFavorites(); saveFavorites(); }
+    void clearFavorite(int index) {
+        m_favs[index].used = false;
+        refreshFavorites();
+        saveFavorites();
+    }
+private:
+    static QPushButton *makeColorButton(const QString &text, const QColor &c) {
+        auto *btn = new QPushButton(text);
+        QPixmap pm(24, 24);
+        pm.fill(c);
+        btn->setIcon(QIcon(pm));
+        btn->setIconSize(QSize(24, 24));
+        btn->setFixedSize(92, 46);
+        btn->setToolTip(QStringLiteral("%1 (%2,%3,%4)").arg(text).arg(c.red()).arg(c.green()).arg(c.blue()));
+        return btn;
+    }
+    void updateToggleStyle(QPushButton *b, bool on) {
+        if (on) {
+            b->setStyleSheet(QStringLiteral("QPushButton { background: #4caf50; color: white; font-weight: bold; "
+                                            "border-radius: 6px; padding: 6px; }"));
+            b->setText(b == m_rgbToggle ? tr("RGB Lights — ON") : tr("HDD Activity — ON"));
+        } else {
+            b->setStyleSheet(QStringLiteral("QPushButton { background: #757575; color: white; font-weight: bold; "
+                                            "border-radius: 6px; padding: 6px; }"));
+            b->setText(b == m_rgbToggle ? tr("RGB Lights — OFF") : tr("HDD Activity — OFF"));
+        }
+    }
+    /// Single entry point for every live color change: updates spinboxes,
+    /// swatch, and sends `msi-gc led set` (auto-applied, no manual Apply).
+    void applyNow(const QColor &c, int mode) {
+        msigcLog("applyNow", QStringLiteral("%1 mode=%2").arg(c.name(), QString::number(mode)));
+        bool blocked[3];
+        for (int i = 0; i < 3; ++i) {
+            blocked[i] = m_rgb[i]->blockSignals(true);
+            m_rgb[i]->setValue(i == 0 ? c.red() : (i == 1 ? c.green() : c.blue()));
+            m_rgb[i]->blockSignals(blocked[i]);
+        }
+        const QString key = QStringLiteral("%1|%2").arg(rgbHex()).arg(mode);
+        if (key == m_lastAppliedKey) return;
+        m_lastAppliedKey = key;
+        updateSwatch();
+        QStringList a = {QStringLiteral("led"), QStringLiteral("set"),
+                         QStringLiteral("--bus=") + m_bus->currentText(),
+                         QStringLiteral("--rgb=") + rgbHex()};
+        if (m_bus->currentText() == QStringLiteral("superio")) {
+            a += QStringLiteral("--mode=") + QString::number(mode);
+        }
+        a += QStringLiteral("--allow-writes");
+        const QString out = msigcRunSudoCli(a, this);
+        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        m_view->setPlainText(out);
+        if (ok) {
+            setStatus(tr("Color applied"), false);
+        } else {
+            QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
+            setStatus(out, true);
+        }
+    }
+    void loadFavorites() {
+        QSettings s;
+        int count = s.value(QStringLiteral("led/fav/count"), 0).toInt();
+        count = qBound(0, count, 10);
+        for (int i = 0; i < count; ++i) {
+            m_favs[i].name =
+                s.value(QStringLiteral("led/fav/%1/name").arg(i), QStringLiteral("Favorite %1").arg(i + 1)).toString();
+            m_favs[i].color = QColor(s.value(QStringLiteral("led/fav/%1/color").arg(i), QStringLiteral("#400000")).toString());
+            m_favs[i].used = m_favs[i].color.isValid();
+        }
+        for (int i = count; i < 10; ++i) m_favs[i].used = false;
+    }
+    void saveFavorites() {
+        QSettings s;
+        int count = 0;
+        for (int i = 0; i < 10; ++i)
+            if (m_favs[i].used) ++count;
+        s.setValue(QStringLiteral("led/fav/count"), count);
+        for (int i = 0; i < 10; ++i) {
+            s.setValue(QStringLiteral("led/fav/%1/name").arg(i), m_favs[i].name);
+            s.setValue(QStringLiteral("led/fav/%1/color").arg(i), m_favs[i].color.name());
+        }
+    }
+    void refreshFavorites() {
+        for (int i = 0; i < 10; ++i) {
+            if (m_favs[i].used) {
+                m_favBtns[i]->setText(m_favs[i].name);
+                QPixmap pm(24, 24);
+                pm.fill(m_favs[i].color);
+                m_favBtns[i]->setIcon(QIcon(pm));
+                m_favBtns[i]->setToolTip(QStringLiteral("%1 (%2,%3,%4)").arg(m_favs[i].name).arg(m_favs[i].color.red())
+                                         .arg(m_favs[i].color.green()).arg(m_favs[i].color.blue()));
+            } else {
+                m_favBtns[i]->setText(QStringLiteral("Empty %1").arg(i + 1));
+                QPixmap pm(24, 24);
+                pm.fill(QColor(70, 70, 70));
+                m_favBtns[i]->setIcon(QIcon(pm));
+                m_favBtns[i]->setToolTip(tr("Right-click to save the current color"));
+            }
+        }
+    }
+    bool editFavoriteDialog(int index) {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Edit favorite"));
+        auto *lay = new QVBoxLayout(&dlg);
+        auto *name = new QLineEdit(m_favs[index].used ? m_favs[index].name
+                                                       : QStringLiteral("Favorite %1").arg(index + 1), &dlg);
+        lay->addWidget(new QLabel(tr("Name:"), &dlg));
+        lay->addWidget(name);
+        auto *colorBtn = new QPushButton(tr("Choose color"), &dlg);
+        QColor chosen = m_favs[index].used ? m_favs[index].color : QColor(m_rgb[0]->value(), m_rgb[1]->value(),
+                                                                          m_rgb[2]->value());
+        colorBtn->setStyleSheet(QStringLiteral("background-color: #%1").arg(chosen.name()));
+        lay->addWidget(colorBtn);
+        connect(colorBtn, &QPushButton::clicked, &dlg, [&] {
+            QColor c = QColorDialog::getColor(chosen, &dlg, tr("Pick favorite color"));
+            if (c.isValid()) {
+                chosen = c;
+                colorBtn->setStyleSheet(QStringLiteral("background-color: #%1").arg(c.name()));
+            }
+        });
+        auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        lay->addWidget(bb);
+        connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        if (dlg.exec() != QDialog::Accepted) return false;
+        m_favs[index].name = name->text().trimmed().isEmpty()
+                                 ? QStringLiteral("Favorite %1").arg(index + 1)
+                                 : name->text().trimmed();
+        m_favs[index].color = chosen;
+        m_favs[index].used = true;
+        return true;
+    }
+    QString rgbHex() const {
+        return QStringLiteral("%1%2%3")
+            .arg(m_rgb[0]->value(), 2, 16, QChar('0'))
+            .arg(m_rgb[1]->value(), 2, 16, QChar('0'))
+            .arg(m_rgb[2]->value(), 2, 16, QChar('0'));
+    }
+    void updateSwatch() {
+        m_swatch->setStyleSheet(QStringLiteral("background-color: #%1;").arg(rgbHex()));
+        m_hexLabel->setText(QStringLiteral("#%1").arg(rgbHex()));
+    }
+    struct Fav {
+        QString name;
+        QColor color;
+        bool used;
+    };
+    QPlainTextEdit *m_view = nullptr;
+    QComboBox *m_bus = nullptr;
+    QComboBox *m_mode = nullptr;
+    QSpinBox *m_rgb[3] = {nullptr, nullptr, nullptr};
+    QLabel *m_swatch = nullptr;
+    QLabel *m_hexLabel = nullptr;
+    QLabel *m_statusLabel = nullptr;
+    QPushButton *m_rgbToggle = nullptr;
+    QPushButton *m_hddToggle = nullptr;
+    QPushButton *m_refreshBtn = nullptr;
+    QPushButton *m_favBtns[10] = {nullptr};
+    QGridLayout *m_favGrid = nullptr;
+    Fav m_favs[10] = {};
+    QTimer m_applyTimer;
+    QString m_lastAppliedKey;
+
+    void setStatus(const QString &text, bool error = false) {
+        m_statusLabel->setText(text);
+        m_statusLabel->setStyleSheet(
+            QStringLiteral("color: %1; font-size: 12px;").arg(error ? QStringLiteral("#b00020")
+                                                                  : QStringLiteral("palette(text)")));
+    }
+};
+
+/// Fan tab: knob-mode curves + tach driving `msi-gc fan …`. Log view hidden
+/// until enabled in Settings. Apply is backend-gated like LED.
+class FanTab : public QWidget {
+    Q_OBJECT
+public:
+    explicit FanTab(QWidget *parent = nullptr) : QWidget(parent) {
+        auto *layout = new QVBoxLayout(this);
+
+        auto *btns = new QHBoxLayout();
+        btns->addWidget(new QLabel(tr("Curve:"), this));
+        m_knob = new QComboBox(this);
+        // Knob modes observed in fanconfig.xml for B908 (all Cpu).
+        m_knob->addItem(QStringLiteral("Gaming"));
+        m_knob->addItem(QStringLiteral("Silent"));
+        m_knob->addItem(QStringLiteral("Overclocking"));
+        btns->addWidget(m_knob);
+        m_refreshBtn = new QPushButton(tr("Refresh"), this);
+        auto *tachBtn = new QPushButton(tr("Tach"), this);
+        auto *previewBtn = new QPushButton(tr("Preview (dry-run)"), this);
+        auto *applyBtn = new QPushButton(tr("Apply"), this);
+        btns->addWidget(m_refreshBtn);
+        btns->addWidget(tachBtn);
+        btns->addWidget(previewBtn);
+        btns->addWidget(applyBtn);
+        layout->addLayout(btns);
+
+        m_view = new QPlainTextEdit(this);
+        m_view->setReadOnly(true);
+        m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        layout->addWidget(m_view);
+
+        connect(m_refreshBtn, &QPushButton::clicked, this, &FanTab::refresh);
+        connect(tachBtn, &QPushButton::clicked, this, &FanTab::tach);
+        connect(previewBtn, &QPushButton::clicked, this, &FanTab::preview);
+        connect(applyBtn, &QPushButton::clicked, this, &FanTab::apply);
+    }
+public slots:
+    void refresh() { m_view->setPlainText(msigcRunCli({QStringLiteral("fan"), QStringLiteral("status")})); }
+    void tach() { m_view->setPlainText(msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("tach")}, this)); }
+    void preview() { m_view->setPlainText(msigcRunCli(applyArgs(true))); }
+    void apply() { m_view->setPlainText(msigcRunSudoCli(applyArgs(false), this)); }
+    void setLogsVisible(bool on) {
+        m_view->setVisible(on);
+        m_refreshBtn->setEnabled(on);
+        if (on) refresh();
+    }
+private:
+    QStringList applyArgs(bool dryRun) const {
+        QStringList a = {QStringLiteral("fan"), QStringLiteral("apply"),
+                         QStringLiteral("--knob=") + m_knob->currentText()};
+        if (dryRun) a += QStringLiteral("--dry-run");
+        else a += QStringLiteral("--allow-writes");
+        return a;
+    }
+    QPlainTextEdit *m_view = nullptr;
+    QComboBox *m_knob = nullptr;
+    QPushButton *m_refreshBtn = nullptr;
+};
+
+/// Settings tab: log visibility, startup/exit automation (wired to the CLI),
+/// and a read-only security/paths info block.
+class SettingsTab : public QWidget {
+    Q_OBJECT
+public:
+    explicit SettingsTab(QWidget *parent = nullptr) : QWidget(parent) {
+        QSettings s;
+        auto *layout = new QVBoxLayout(this);
+
+        auto *logGroup = new QGroupBox(tr("Logs"), this);
+        auto *lg = new QVBoxLayout(logGroup);
+        auto *hint = new QLabel(
+            tr("CLI output is hidden by default. With \"Enable logs\" turned on, "
+               "each tab shows its `msi-gc` command log under the buttons."),
+            logGroup);
+        hint->setWordWrap(true);
+        lg->addWidget(hint);
+        m_showLogs = new QCheckBox(tr("Enable logs"), logGroup);
+        lg->addWidget(m_showLogs);
+        // Order matters: set state before connecting, or the initial toggle
+        // would emit a change for a value the user did not click.
+        m_showLogs->setChecked(s.value(QStringLiteral("logs/enabled"), false).toBool());
+        connect(m_showLogs, &QCheckBox::toggled, this, &SettingsTab::setShowLogs);
+        layout->addWidget(logGroup);
+
+        auto *lifeGroup = new QGroupBox(tr("Startup & exit behavior"), this);
+        auto *life = new QVBoxLayout(lifeGroup);
+        m_ledOffOnExit = new QCheckBox(
+            tr("Turn LEDs off when the app closes"), lifeGroup);
+        m_ledOffOnExit->setToolTip(tr("Runs `sudo msi-gc led off --bus=superio` on quit"));
+        m_restoreFans = new QCheckBox(
+            tr("Restore BIOS fan curves when the app closes"), lifeGroup);
+        m_restoreFans->setToolTip(tr(
+            "Runs `sudo msi-gc fan restore` on quit; the snapshot is taken from the "
+            "BIOS tables when a Fan Apply runs (smartfan-ci1.bin under root's cache)"));
+        m_applyOnStart = new QCheckBox(
+            tr("Re-apply last LED color/effect at launch"), lifeGroup);
+        m_applyOnStart->setToolTip(tr(
+            "Stores the color/effect after a successful LED Apply and replays it "
+            "the next time the GUI starts"));
+        // Set state before connecting (same ordering rule as above).
+        m_ledOffOnExit->setChecked(s.value(QStringLiteral("exit/ledOff"), false).toBool());
+        m_restoreFans->setChecked(s.value(QStringLiteral("exit/restoreFans"), false).toBool());
+        m_applyOnStart->setChecked(s.value(QStringLiteral("start/applyLed"), false).toBool());
+        connect(m_ledOffOnExit, &QCheckBox::toggled, this,
+                [](bool v) { setSetting(QStringLiteral("exit/ledOff"), v); });
+        connect(m_restoreFans, &QCheckBox::toggled, this,
+                [](bool v) { setSetting(QStringLiteral("exit/restoreFans"), v); });
+        connect(m_applyOnStart, &QCheckBox::toggled, this,
+                [](bool v) { setSetting(QStringLiteral("start/applyLed"), v); });
+        life->addWidget(m_ledOffOnExit);
+        life->addWidget(m_restoreFans);
+        life->addWidget(m_applyOnStart);
+        layout->addWidget(lifeGroup);
+
+        auto *infoGroup = new QGroupBox(tr("Machine & safety (read-only)"), this);
+        auto *info = new QFormLayout(infoGroup);
+        auto *cliLabel = new QLabel(msigcCliPath(), infoGroup);
+        cliLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        info->addRow(tr("Backend CLI:"), cliLabel);
+        info->addRow(tr("Write gate:"),
+                     new QLabel(tr("--allow-writes + root + MSI model match (docs/HARDWARE_RUNBOOK.md)"), infoGroup));
+        info->addRow(tr("Sudo rule:"),
+                     new QLabel(QStringLiteral("/etc/sudoers.d/msi-gc (NOPASSWD reads always; writes per rule)"), infoGroup));
+        info->addRow(tr("Fan snapshot:"),
+                     new QLabel(tr("~/.cache/msi-gc/smartfan-ci1.bin (root's cache when run via sudo)"), infoGroup));
+        layout->addWidget(infoGroup);
+        layout->addStretch();
+    }
+signals:
+    void logsToggled(bool on);
+public slots:
+    void setShowLogs(bool on) {
+        setSetting(QStringLiteral("logs/enabled"), on);
+        emit logsToggled(on);
+    }
+private:
+    QCheckBox *m_showLogs = nullptr;
+    QCheckBox *m_ledOffOnExit = nullptr;
+    QCheckBox *m_restoreFans = nullptr;
+    QCheckBox *m_applyOnStart = nullptr;
+};
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    app.setApplicationName("MSI Gaming Center (Linux)");
+    app.setApplicationVersion("0.2.0");
+    app.setOrganizationName("msi-gc-linux");
+    msigcLog("startup", "gui starting, trace v6 active");
+
+    const QStringList args = app.arguments();
+    const bool smoke = args.contains(QStringLiteral("--smoke"));
+
+    QMainWindow window;
+    window.setWindowTitle("MSI Gaming Center (Linux) — v1");
+    auto *tabs = new QTabWidget(&window);
+
+    QSettings store;
+    const bool showLogs = store.value(QStringLiteral("logs/enabled"), false).toBool();
+
+    auto *fans = new FanTab();
+    tabs->addTab(fans, "Fans");
+    auto *led = new LedTab();
+    tabs->addTab(led, "LED");
+    auto *settings = new SettingsTab();
+    tabs->addTab(settings, "Settings");
+
+    fans->setLogsVisible(showLogs);
+    led->setLogsVisible(showLogs);
+    QObject::connect(settings, &SettingsTab::logsToggled, fans, &FanTab::setLogsVisible);
+    QObject::connect(settings, &SettingsTab::logsToggled, led, &LedTab::setLogsVisible);
+
+    window.setCentralWidget(tabs);
+    window.resize(720, 520);
+
+    if (smoke) {
+        // Construction-only smoke test (used with QT_QPA_PLATFORM=offscreen).
+        QTimer::singleShot(0, &app, &QApplication::quit);
+        if (app.exec() != 0) qWarning() << "smoke run failed";
+        return 0;
+    }
+
+    // Opt-in: replay the last verified LED state from Settings.
+    if (store.value(QStringLiteral("start/applyLed"), false).toBool()
+        && store.contains(QStringLiteral("led/lastRgb"))) {
+        msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("set"),
+                    QStringLiteral("--bus=superio"),
+                    QStringLiteral("--rgb=") + store.value(QStringLiteral("led/lastRgb")).toString(),
+                    QStringLiteral("--mode=") + store.value(QStringLiteral("led/lastMode"), 0).toString(),
+                    QStringLiteral("--allow-writes")});
+    }
+
+    // Exit automation (each opt-in via Settings).
+    QObject::connect(&app, &QApplication::aboutToQuit, [] {
+        QSettings s;
+        if (s.value(QStringLiteral("exit/ledOff"), false).toBool()) {
+            msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("off"),
+                        QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")});
+        }
+        if (s.value(QStringLiteral("exit/restoreFans"), false).toBool()) {
+            msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("restore"),
+                        QStringLiteral("--allow-writes")});
+        }
+    });
+
+    window.show();
+    return app.exec();
+}
+
+#include "main.moc"

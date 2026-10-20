@@ -1,0 +1,1084 @@
+{
+  "program_info": {
+    "name": "gamingcenter.exe",
+    "project_path": "/gamingcenter.exe",
+    "executable_path": "/home/kaan/Projects/msi-gaming-center-linux/gaming-center-0.0.2.78/extracted/app/gamingcenter.exe",
+    "executable_format": "Portable Executable (PE)",
+    "language_id": "x86:LE:32:default",
+    "compiler_spec": "windows",
+    "processor": "x86",
+    "endian": "little",
+    "pointer_size": 4,
+    "image_base": "00400000",
+    "min_address": "00400000",
+    "max_address": "00b641ff",
+    "memory_size": 7733248,
+    "function_count": 2354,
+    "external_function_count": 1,
+    "entry_points": [
+      "0041c9a5",
+      "00b42106"
+    ],
+    "md5": "a84400f0824d77575dff5a0dfd9e7407",
+    "sha256": "f211291e4aab644708d4d9f9ecbfed245b288984d22319f2bfa6d8748bc90897"
+  },
+  "segments": {
+    "items": [
+      {
+        "name": "Headers",
+        "start": "00400000",
+        "end": "004001ff",
+        "size": 512,
+        "permissions": "r--",
+        "initialized": true
+      },
+      {
+        "name": ".text",
+        "start": "00402000",
+        "end": "00b425ff",
+        "size": 7603712,
+        "permissions": "r-x",
+        "initialized": true
+      },
+      {
+        "name": ".rsrc",
+        "start": "00b44000",
+        "end": "00b635ff",
+        "size": 128512,
+        "permissions": "r--",
+        "initialized": true
+      },
+      {
+        "name": ".reloc",
+        "start": "00b64000",
+        "end": "00b641ff",
+        "size": 512,
+        "permissions": "r--",
+        "initialized": true
+      }
+    ],
+    "offset": 0,
+    "limit": 50,
+    "total": 4,
+    "has_more": false
+  },
+  "imports_0": {
+    "items": [
+      {
+        "name": "_CorExeMain",
+        "address": "EXTERNAL:00000001",
+        "namespace": "MSCOREE.DLL"
+      }
+    ],
+    "offset": 0,
+    "limit": 100,
+    "total": 1,
+    "has_more": false
+  },
+  "exports": {
+    "items": [
+      {
+        "name": "MethodDefHdr_Tiny_0041c9a5",
+        "address": "0041c9a5",
+        "namespace": null
+      },
+      {
+        "name": "entry",
+        "address": "00b42106",
+        "namespace": null
+      }
+    ],
+    "offset": 0,
+    "limit": 100,
+    "total": 2,
+    "has_more": false
+  },
+  "functions_0": {
+    "items": [
+      {
+        "name": "CreateInstance",
+        "address": "00402051"
+      },
+      {
+        "name": "GetPropertyValue",
+        "address": "00402061"
+      },
+      {
+        "name": "SetPropertyValue",
+        "address": "0040206e"
+      },
+      {
+        "name": "CreateDelegate",
+        "address": "00402088"
+      },
+      {
+        "name": "AddEventHandler",
+        "address": "004020b5"
+      },
+      {
+        "name": ".ctor",
+        "address": "004020bf"
+      },
+      {
+        "name": ".ctor",
+        "address": "004020c7"
+      },
+      {
+        "name": ".ctor",
+        "address": "004020e5"
+      },
+      {
+        "name": "Add",
+        "address": "00402114"
+      },
+      {
+        "name": "Remove",
+        "address": "0040216c"
+      },
+      {
+        "name": "RemoveType",
+        "address": "004021c8"
+      },
+      {
+        "name": "Open",
+        "address": "00402268"
+      },
+      {
+        "name": "get_MainboardEnabled",
+        "address": "00402353"
+      },
+      {
+        "name": "set_MainboardEnabled",
+        "address": "0040235b"
+      },
+      {
+        "name": "get_CPUEnabled",
+        "address": "00402397"
+      },
+      {
+        "name": "set_CPUEnabled",
+        "address": "0040239f"
+      },
+      {
+        "name": "get_RAMEnabled",
+        "address": "004023d5"
+      },
+      {
+        "name": "set_RAMEnabled",
+        "address": "004023dd"
+      },
+      {
+        "name": "get_GPUEnabled",
+        "address": "00402419"
+      },
+      {
+        "name": "set_GPUEnabled",
+        "address": "0040242c"
+      },
+      {
+        "name": "get_FanControllerEnabled",
+        "address": "00402479"
+      },
+      {
+        "name": "set_FanControllerEnabled",
+        "address": "0040248c"
+      },
+      {
+        "name": "get_HDDEnabled",
+        "address": "004024d9"
+      },
+      {
+        "name": "set_HDDEnabled",
+        "address": "004024e1"
+      },
+      {
+        "name": "get_Hardware",
+        "address": "00402524"
+      },
+      {
+        "name": "NewSection",
+        "address": "0040259c"
+      },
+      {
+        "name": "CompareSensor",
+        "address": "004025cc"
+      },
+      {
+        "name": "ReportHardwareSensorTree",
+        "address": "00402614"
+      },
+      {
+        "name": "ReportHardwareParameterTree",
+        "address": "004026e4"
+      },
+      {
+        "name": "ReportHardware",
+        "address": "00402834"
+      },
+      {
+        "name": "GetReport",
+        "address": "0040287c"
+      },
+      {
+        "name": "Close",
+        "address": "00402b44"
+      },
+      {
+        "name": "add_HardwareAdded",
+        "address": "00402ba0"
+      },
+      {
+        "name": "remove_HardwareAdded",
+        "address": "00402bd8"
+      },
+      {
+        "name": "add_HardwareRemoved",
+        "address": "00402c10"
+      },
+      {
+        "name": "remove_HardwareRemoved",
+        "address": "00402c48"
+      },
+      {
+        "name": "Accept",
+        "address": "00402c72"
+      },
+      {
+        "name": "Traverse",
+        "address": "00402c94"
+      },
+      {
+        "name": ".ctor",
+        "address": "00402cfc"
+      },
+      {
+        "name": "get_Identifier",
+        "address": "00402dd4"
+      },
+      {
+        "name": "get_ControlMode",
+        "address": "00402ddc"
+      },
+      {
+        "name": "set_ControlMode",
+        "address": "00402df0"
+      },
+      {
+        "name": "get_SoftwareValue",
+        "address": "00402e52"
+      },
+      {
+        "name": "set_SoftwareValue",
+        "address": "00402e68"
+      },
+      {
+        "name": "SetDefault",
+        "address": "00402ec3"
+      },
+      {
+        "name": "get_MinSoftwareValue",
+        "address": "00402ecc"
+      },
+      {
+        "name": "get_MaxSoftwareValue",
+        "address": "00402ed4"
+      },
+      {
+        "name": "SetSoftware",
+        "address": "00402edc"
+      },
+      {
+        "name": "add_ControlModeChanged",
+        "address": "00402ef8"
+      },
+      {
+        "name": "remove_ControlModeChanged",
+        "address": "00402f30"
+      },
+      {
+        "name": "add_SoftwareControlValueChanged",
+        "address": "00402f68"
+      },
+      {
+        "name": "remove_SoftwareControlValueChanged",
+        "address": "00402fa0"
+      },
+      {
+        "name": "GetTable",
+        "address": "00402fd8"
+      },
+      {
+        "name": "GetTable",
+        "address": "00403014"
+      },
+      {
+        "name": "EnumerateTables",
+        "address": "00403090"
+      },
+      {
+        "name": ".ctor",
+        "address": "00403130"
+      },
+      {
+        "name": "get_SubHardware",
+        "address": "00403183"
+      },
+      {
+        "name": "get_Parent",
+        "address": "0040318b"
+      },
+      {
+        "name": "get_Sensors",
+        "address": "0040318e"
+      },
+      {
+        "name": "ActivateSensor",
+        "address": "0040319b"
+      },
+      {
+        "name": "DeactivateSensor",
+        "address": "004031bf"
+      },
+      {
+        "name": "get_Name",
+        "address": "004031e3"
+      },
+      {
+        "name": "set_Name",
+        "address": "004031f8"
+      },
+      {
+        "name": "get_Identifier",
+        "address": "00403246"
+      },
+      {
+        "name": "add_SensorAdded",
+        "address": "0040325c"
+      },
+      {
+        "name": "remove_SensorAdded",
+        "address": "00403294"
+      },
+      {
+        "name": "add_SensorRemoved",
+        "address": "004032cc"
+      },
+      {
+        "name": "remove_SensorRemoved",
+        "address": "00403304"
+      },
+      {
+        "name": "add_Closing",
+        "address": "0040333c"
+      },
+      {
+        "name": "remove_Closing",
+        "address": "00403374"
+      },
+      {
+        "name": "Close",
+        "address": "0040339e"
+      },
+      {
+        "name": "Accept",
+        "address": "004033b4"
+      },
+      {
+        "name": "Traverse",
+        "address": "004033d8"
+      },
+      {
+        "name": "Read",
+        "address": "00403424"
+      },
+      {
+        "name": "CheckIdentifiers",
+        "address": "004034a0"
+      },
+      {
+        "name": ".ctor",
+        "address": "0040350c"
+      },
+      {
+        "name": ".ctor",
+        "address": "00403558"
+      },
+      {
+        "name": "ToString",
+        "address": "004035a6"
+      },
+      {
+        "name": "Equals",
+        "address": "004035bc"
+      },
+      {
+        "name": "GetHashCode",
+        "address": "004035e6"
+      },
+      {
+        "name": "CompareTo",
+        "address": "004035f3"
+      },
+      {
+        "name": "op_Equality",
+        "address": "00403612"
+      },
+      {
+        "name": "op_Inequality",
+        "address": "0040362c"
+      },
+      {
+        "name": "op_LessThan",
+        "address": "00403638"
+      },
+      {
+        "name": "op_GreaterThan",
+        "address": "00403655"
+      },
+      {
+        "name": ".ctor",
+        "address": "0040366c"
+      },
+      {
+        "name": ".ctor",
+        "address": "00403678"
+      },
+      {
+        "name": ".ctor",
+        "address": "00403690"
+      },
+      {
+        "name": "get_Value",
+        "address": "004036a0"
+      },
+      {
+        "name": "get_Time",
+        "address": "004036a8"
+      },
+      {
+        "name": ".ctor",
+        "address": "004036b0"
+      },
+      {
+        "name": "Install",
+        "address": "004036cc"
+      },
+      {
+        "name": "Open",
+        "address": "00403804"
+      },
+      {
+        "name": "get_IsOpen",
+        "address": "00403870"
+      },
+      {
+        "name": "DeviceIOControl",
+        "address": "00403888"
+      },
+      {
+        "name": "DeviceIOControl",
+        "address": "004038c4"
+      },
+      {
+        "name": "Close",
+        "address": "0040390f"
+      },
+      {
+        "name": "Delete",
+        "address": "00403944"
+      },
+      {
+        "name": "Open",
+        "address": "004039b8"
+      },
+      {
+        "name": "Close",
+        "address": "00403bbc"
+      }
+    ],
+    "offset": 0,
+    "limit": 100,
+    "total": 2354,
+    "has_more": true
+  },
+  "classes_0": {
+    "items": [],
+    "offset": 0,
+    "limit": 100,
+    "total": 0,
+    "has_more": false
+  },
+  "namespaces_0": {
+    "items": [
+      "MSCOREE.DLL"
+    ],
+    "offset": 0,
+    "limit": 100,
+    "total": 1,
+    "has_more": false
+  },
+  "strings_dotnet": {
+    "items": [],
+    "offset": 0,
+    "limit": 50,
+    "total": 0,
+    "has_more": false
+  },
+  "strings_msi": {
+    "items": [],
+    "offset": 0,
+    "limit": 50,
+    "total": 0,
+    "has_more": false
+  },
+  "strings_fan": {
+    "items": [
+      {
+        "address": "00adb0e9",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00adb107",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00adb125",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00adef09",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00adef27",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00adef45",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00ae2e24",
+        "value": "\nFanExtreme \rW",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00ae2e42",
+        "value": "FanStandard \rY",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00ae2e60",
+        "value": "FanCustomization \r[",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00ae6c33",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00ae6c51",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00ae6c6f",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00aeabfc",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00aeac1a",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00aeac38",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00aeed08",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00aeed26",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00aeed44",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00af2c33",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00af2c51",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00af2c6f",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00af6a92",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00af6ab0",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00af6ace",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00afa861",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00afa87f",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00afa89d",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00afe64c",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00afe66a",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00afe688",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00b03553",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b03571",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b0358f",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00b0741c",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b0743a",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b07458",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      },
+      {
+        "address": "00b0ae71",
+        "value": "\nFanExtreme \rR",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b0ae8f",
+        "value": "FanStandard \rT",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "00b0aead",
+        "value": "FanCustomization \rV",
+        "type": "string",
+        "length": 20
+      }
+    ],
+    "offset": 0,
+    "limit": 50,
+    "total": 39,
+    "has_more": false
+  },
+  "strings_led": {
+    "items": [
+      {
+        "address": "005d7809",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005d87ed",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005d8826",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005d923a",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005d9273",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005d9d16",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005db6fd",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005ddc59",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005ded7e",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005df734",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005df76d",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005e0ba5",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005e0bde",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005e1b76",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005e4a17",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005e4dcd",
+        "value": "clr-namespace:LEDBar",
+        "type": "string",
+        "length": 21
+      },
+      {
+        "address": "005e5949",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005e5982",
+        "value": "LEDBar",
+        "type": "string",
+        "length": 7
+      },
+      {
+        "address": "005e6e9f",
+        "value": "RbLedGrMode \n$",
+        "type": "string",
+        "length": 15
+      },
+      {
+        "address": "005eb40a",
+        "value": "i9clr-namespace:GamingCenter.CtrlLEDBar.Resource.Dictionary+GamingCenter.CtrlLEDBar.Resource.Dictionary",
+        "type": "string",
+        "length": 104
+      },
+      {
+        "address": "005eb4a4",
+        "value": "GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 32
+      },
+      {
+        "address": "005ec884",
+        "value": "local9clr-namespace:GamingCenter.CtrlLEDBar.Resource.Dictionary",
+        "type": "string",
+        "length": 64
+      },
+      {
+        "address": "005ec8c8",
+        "value": "d-clr-namespace:GamingCenter.CtrlLEDBar.Control",
+        "type": "string",
+        "length": 48
+      },
+      {
+        "address": "00adacaf",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00adacf0",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00adeacf",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00adeb10",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00ae29ea",
+        "value": "InternetSharingSetupFailed !-",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00ae2a2b",
+        "value": "InternetSharingShareFailed  /",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00ae67f9",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00ae683a",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00aea7c2",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00aea803",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00aee8ce",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00aee90f",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00af27f9",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00af283a",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00af6658",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00af6699",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00afa427",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00afa468",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00afe212",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00afe253",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b03119",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b0315a",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b06fe2",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b07023",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b0aa37",
+        "value": "InternetSharingSetupFailed !(",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b0aa78",
+        "value": "InternetSharingShareFailed  *",
+        "type": "string",
+        "length": 30
+      },
+      {
+        "address": "00b627fe",
+        "value": "FileDescription",
+        "type": "TerminatedUnicode",
+        "length": 32
+      }
+    ],
+    "offset": 0,
+    "limit": 50,
+    "total": 50,
+    "has_more": false
+  }
+}

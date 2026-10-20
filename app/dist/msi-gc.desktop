@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=MSI Gaming Center (Linux)
+GenericName=MSI PC LED & Fan Control
+Comment=Control LEDs and fan curves on MSI gaming PCs (native Linux port)
+Exec=msi-gc-gui
+Icon=msi-gc
+Type=Application
+Categories=Settings;HardwareSettings;System;
+Terminal=false
+StartupNotify=true
+Keywords=msi;led;fan;rgb;gaming;center;

@@ -1,0 +1,14 @@
+<GamingProfile>
+  <SettingInfo>
+    <Setting Name="LastUsingProfile" Value="WorkingMode" />
+    <Setting Name="LastSelectedGame" Value=" " />
+    <Setting Name="SelectedMode" Value="Working" />
+    <Setting Name="IsModeOn" Value="False" />
+  </SettingInfo>
+  <ModeList>
+    <Profile Name="WorkingMode" Scene="Standard" Mute="False" Volume="54" Audio="" Theme="aero" OC="" LED="" ModeOn="False" EnhanceResource="False" Custom="False" NahimicVR="" />
+    <Profile Name="DefaultGamingMode" Scene="" Mute="False" Volume="54" Audio="" Theme="" OC="" LED="" ModeOn="False" EnhanceResource="False" Custom="False" NahimicVR="" />
+    <Profile Name="VRMode" Scene="Standard" Mute="False" Volume="10" Audio="Off" Theme="" OC="True" LED="Static" ModeOn="False" EnhanceResource="True" Custom="False" NahimicVR="" />
+  </ModeList>
+  <ProfileList />
+</GamingProfile>

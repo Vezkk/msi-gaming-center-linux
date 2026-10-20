@@ -1,0 +1,30 @@
+# Rust build output
+app/target/
+target/
+
+# Extracted installer / vendor binaries
+gaming-center-0.0.2.78/
+gaming_center_extracted/
+mysticlight-extracted/
+gaming-center-0.0.2.78.zip
+
+# Ghidra project artifacts (keep GhidraMCP source, drop builds)
+GhidraProject/
+GhidraOpenChamber/
+GhidraHeadless/
+GhidraHeadlessLED/
+GhidraMCP/release/
+GhidraMCP/extension/
+*.gpr
+*.rep
+
+# Binaries and archives
+*.zip
+*.7z
+*.msi
+*.exe
+*.dll
+*.lnk
+*.cab
+
+__pycache__/

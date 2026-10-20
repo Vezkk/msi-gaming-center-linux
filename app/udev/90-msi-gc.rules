@@ -1,0 +1,19 @@
+# MSI Gaming Center Linux — HID udev rules
+#
+# Tags the MSI LED-bar USB controllers for systemd uaccess so the active
+# local user can open the hidraw node without root. Install with:
+#
+#   sudo cp 90-msi-gc.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# Controllers (from RE: ARCHITECTURE.md sections 12 and 15):
+#   2c42:1205  MCU LED bar (msileddll _SetType path)
+#   0bb4:2c87  Super-IO-adjacent LED (mesioctrl SupportDevList #1)
+#   2833:0031  Super-IO-adjacent LED (mesioctrl SupportDevList #2)
+#
+# NOTE: the MS-B908 (this PC) drives its lights over Super-IO ports, not
+# USB — these rules matter for other boards, not for the B908 itself.
+
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2c42", ATTRS{idProduct}=="1205", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0bb4", ATTRS{idProduct}=="2c87", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2833", ATTRS{idProduct}=="0031", TAG+="uaccess"

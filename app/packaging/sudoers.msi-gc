@@ -1,0 +1,11 @@
+# MSI Gaming Center Linux — sudoers template
+#
+# Copied to /etc/sudoers.d/msi-gc by msi-gc.install with your username
+# inserted on the first line. Mode 0440, validated by visudo.
+#
+# Example (your name goes here):
+#   kaan ALL=(ALL) NOPASSWD: /usr/bin/msi-gc
+#
+# The GUI itself never runs as root. Each write button elevates a single
+# `msi-gc` command via `sudo -n`; the backend WriteGate still requires
+# root + MSI model match before any hardware IO.

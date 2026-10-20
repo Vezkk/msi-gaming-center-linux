@@ -1,0 +1,12 @@
+[package]
+name = "msi-gc-core"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only core for MSI Gaming Center Linux port: sensors, config parsers, safety gate"
+
+[lib]
+name = "msi_gc_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+quick-xml = "0.38"

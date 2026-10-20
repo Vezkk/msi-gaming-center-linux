@@ -1,0 +1,15 @@
+[package]
+name = "msi-gc"
+version = "0.1.0"
+edition = "2021"
+description = "MSI Gaming Center Linux CLI (read-only in v1)"
+
+[[bin]]
+name = "msi-gc"
+path = "src/main.rs"
+
+[dependencies]
+msi-gc-core = { path = "../core" }
+msi-gc-led = { path = "../led" }
+msi-gc-superio = { path = "../superio" }
+msi-gc-fan = { path = "../fan" }

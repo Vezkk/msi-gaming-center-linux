@@ -1,0 +1,1690 @@
+{
+ "program_info": {
+  "name": "msileddll.dll",
+  "project_path": "/msileddll.dll",
+  "executable_path": "/home/kaan/Projects/msi-gaming-center-linux/gaming-center-0.0.2.78/extracted/app/msileddll.dll",
+  "executable_format": "Portable Executable (PE)",
+  "language_id": "x86:LE:32:default",
+  "compiler_spec": "borlandcpp",
+  "processor": "x86",
+  "endian": "little",
+  "pointer_size": 4,
+  "image_base": "00400000",
+  "min_address": "00400000",
+  "max_address": "00411fff",
+  "memory_size": 71168,
+  "function_count": 304,
+  "external_function_count": 55,
+  "entry_points": [
+   "004018a8",
+   "0040a0f8",
+   "0040108c"
+  ],
+  "md5": "073604c1c6777eae03c4e1caac501169",
+  "sha256": "3093790be3712aa1d28f1d5bc3aac4a542b795af225755ae1a86d3197fcbf3a8"
+ },
+ "imports": {
+  "items": [
+   {
+    "name": "HidD_GetAttributes",
+    "address": "EXTERNAL:00000001",
+    "namespace": "HID.DLL"
+   },
+   {
+    "name": "HidD_GetHidGuid",
+    "address": "EXTERNAL:00000002",
+    "namespace": "HID.DLL"
+   },
+   {
+    "name": "SetupDiDestroyDeviceInfoList",
+    "address": "EXTERNAL:00000003",
+    "namespace": "SETUPAPI.DLL"
+   },
+   {
+    "name": "SetupDiEnumDeviceInterfaces",
+    "address": "EXTERNAL:00000004",
+    "namespace": "SETUPAPI.DLL"
+   },
+   {
+    "name": "SetupDiGetClassDevsA",
+    "address": "EXTERNAL:00000005",
+    "namespace": "SETUPAPI.DLL"
+   },
+   {
+    "name": "SetupDiGetDeviceInterfaceDetailA",
+    "address": "EXTERNAL:00000006",
+    "namespace": "SETUPAPI.DLL"
+   },
+   {
+    "name": "CancelIo",
+    "address": "EXTERNAL:00000007",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "CloseHandle",
+    "address": "EXTERNAL:00000008",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "CreateEventA",
+    "address": "EXTERNAL:00000009",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "CreateFileA",
+    "address": "EXTERNAL:0000000a",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "ExitProcess",
+    "address": "EXTERNAL:0000000b",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "FreeEnvironmentStringsA",
+    "address": "EXTERNAL:0000000c",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetACP",
+    "address": "EXTERNAL:0000000d",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetCPInfo",
+    "address": "EXTERNAL:0000000e",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetCurrentThreadId",
+    "address": "EXTERNAL:0000000f",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetEnvironmentStrings",
+    "address": "EXTERNAL:00000010",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetFileType",
+    "address": "EXTERNAL:00000011",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetLastError",
+    "address": "EXTERNAL:00000012",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetLocalTime",
+    "address": "EXTERNAL:00000013",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetModuleFileNameA",
+    "address": "EXTERNAL:00000014",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetModuleHandleA",
+    "address": "EXTERNAL:00000015",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetOEMCP",
+    "address": "EXTERNAL:00000016",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetOverlappedResult",
+    "address": "EXTERNAL:00000017",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetProcAddress",
+    "address": "EXTERNAL:00000018",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetProcessHeap",
+    "address": "EXTERNAL:00000019",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetStartupInfoA",
+    "address": "EXTERNAL:0000001a",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetStdHandle",
+    "address": "EXTERNAL:0000001b",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetStringTypeW",
+    "address": "EXTERNAL:0000001c",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetTickCount",
+    "address": "EXTERNAL:0000001d",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetVersion",
+    "address": "EXTERNAL:0000001e",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GetVersionExA",
+    "address": "EXTERNAL:0000001f",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "GlobalMemoryStatus",
+    "address": "EXTERNAL:00000020",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "HeapAlloc",
+    "address": "EXTERNAL:00000021",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "HeapFree",
+    "address": "EXTERNAL:00000022",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "LoadLibraryA",
+    "address": "EXTERNAL:00000023",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "RaiseException",
+    "address": "EXTERNAL:00000024",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "ReadFile",
+    "address": "EXTERNAL:00000025",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "ResetEvent",
+    "address": "EXTERNAL:00000026",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "RtlUnwind",
+    "address": "EXTERNAL:00000027",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "SetConsoleCtrlHandler",
+    "address": "EXTERNAL:00000028",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "SetFilePointer",
+    "address": "EXTERNAL:00000029",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "SetHandleCount",
+    "address": "EXTERNAL:0000002a",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "Sleep",
+    "address": "EXTERNAL:0000002b",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "TlsAlloc",
+    "address": "EXTERNAL:0000002c",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "TlsFree",
+    "address": "EXTERNAL:0000002d",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "TlsGetValue",
+    "address": "EXTERNAL:0000002e",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "TlsSetValue",
+    "address": "EXTERNAL:0000002f",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "UnhandledExceptionFilter",
+    "address": "EXTERNAL:00000030",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "VirtualAlloc",
+    "address": "EXTERNAL:00000031",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "VirtualFree",
+    "address": "EXTERNAL:00000032",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "WaitForMultipleObjects",
+    "address": "EXTERNAL:00000033",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "WriteFile",
+    "address": "EXTERNAL:00000034",
+    "namespace": "KERNEL32.DLL"
+   },
+   {
+    "name": "EnumThreadWindows",
+    "address": "EXTERNAL:00000035",
+    "namespace": "USER32.DLL"
+   },
+   {
+    "name": "MessageBoxA",
+    "address": "EXTERNAL:00000036",
+    "namespace": "USER32.DLL"
+   },
+   {
+    "name": "wsprintfA",
+    "address": "EXTERNAL:00000037",
+    "namespace": "USER32.DLL"
+   }
+  ],
+  "offset": 0,
+  "limit": 100,
+  "total": 55,
+  "has_more": false
+ },
+ "exports": {
+  "items": [
+   {
+    "name": "_SetType",
+    "address": "004018a8",
+    "namespace": null
+   },
+   {
+    "name": "___CPPdebugHook",
+    "address": "0040a0f8",
+    "namespace": null
+   },
+   {
+    "name": "entry",
+    "address": "0040108c",
+    "namespace": null
+   }
+  ],
+  "offset": 0,
+  "limit": 50,
+  "total": 3,
+  "has_more": false
+ },
+ "all_functions": [
+  {
+   "name": "entry",
+   "address": "0040108c"
+  },
+  {
+   "name": "FUN_0040109e",
+   "address": "0040109e"
+  },
+  {
+   "name": "FUN_004011b6",
+   "address": "004011b6"
+  },
+  {
+   "name": "FUN_004011c3",
+   "address": "004011c3"
+  },
+  {
+   "name": "FUN_00401241",
+   "address": "00401241"
+  },
+  {
+   "name": "FUN_00401274",
+   "address": "00401274"
+  },
+  {
+   "name": "FUN_0040128e",
+   "address": "0040128e"
+  },
+  {
+   "name": "FUN_004012c4",
+   "address": "004012c4"
+  },
+  {
+   "name": "FUN_004012e8",
+   "address": "004012e8"
+  },
+  {
+   "name": "FUN_004013a4",
+   "address": "004013a4"
+  },
+  {
+   "name": "FUN_00401468",
+   "address": "00401468"
+  },
+  {
+   "name": "FUN_004014a4",
+   "address": "004014a4"
+  },
+  {
+   "name": "FUN_00401504",
+   "address": "00401504"
+  },
+  {
+   "name": "FUN_0040155c",
+   "address": "0040155c"
+  },
+  {
+   "name": "FUN_00401768",
+   "address": "00401768"
+  },
+  {
+   "name": "FUN_00401804",
+   "address": "00401804"
+  },
+  {
+   "name": "_SetType",
+   "address": "004018a8"
+  },
+  {
+   "name": "FUN_0040191c",
+   "address": "0040191c"
+  },
+  {
+   "name": "FUN_00401a24",
+   "address": "00401a24"
+  },
+  {
+   "name": "FUN_00401a34",
+   "address": "00401a34"
+  },
+  {
+   "name": "FUN_00401a44",
+   "address": "00401a44"
+  },
+  {
+   "name": "FUN_00401a58",
+   "address": "00401a58"
+  },
+  {
+   "name": "FUN_00401bf0",
+   "address": "00401bf0"
+  },
+  {
+   "name": "FUN_00401bfc",
+   "address": "00401bfc"
+  },
+  {
+   "name": "FUN_00401c0c",
+   "address": "00401c0c"
+  },
+  {
+   "name": "FUN_00401c6c",
+   "address": "00401c6c"
+  },
+  {
+   "name": "FUN_00401cac",
+   "address": "00401cac"
+  },
+  {
+   "name": "FUN_00401ce0",
+   "address": "00401ce0"
+  },
+  {
+   "name": "FUN_00401d4c",
+   "address": "00401d4c"
+  },
+  {
+   "name": "FUN_00401d74",
+   "address": "00401d74"
+  },
+  {
+   "name": "FUN_00401dc0",
+   "address": "00401dc0"
+  },
+  {
+   "name": "FUN_00401dd8",
+   "address": "00401dd8"
+  },
+  {
+   "name": "FUN_00401e14",
+   "address": "00401e14"
+  },
+  {
+   "name": "FUN_00401e90",
+   "address": "00401e90"
+  },
+  {
+   "name": "FUN_00401e94",
+   "address": "00401e94"
+  },
+  {
+   "name": "FUN_00401ea4",
+   "address": "00401ea4"
+  },
+  {
+   "name": "FUN_00401eb4",
+   "address": "00401eb4"
+  },
+  {
+   "name": "FUN_00401efc",
+   "address": "00401efc"
+  },
+  {
+   "name": "FUN_00401f14",
+   "address": "00401f14"
+  },
+  {
+   "name": "FUN_00401f2c",
+   "address": "00401f2c"
+  },
+  {
+   "name": "FUN_00401f4c",
+   "address": "00401f4c"
+  },
+  {
+   "name": "FUN_00401f5c",
+   "address": "00401f5c"
+  },
+  {
+   "name": "FUN_00401f6c",
+   "address": "00401f6c"
+  },
+  {
+   "name": "FUN_00401f70",
+   "address": "00401f70"
+  },
+  {
+   "name": "FUN_00401fb0",
+   "address": "00401fb0"
+  },
+  {
+   "name": "FUN_004020b0",
+   "address": "004020b0"
+  },
+  {
+   "name": "FUN_0040219c",
+   "address": "0040219c"
+  },
+  {
+   "name": "FUN_00402460",
+   "address": "00402460"
+  },
+  {
+   "name": "FUN_00402554",
+   "address": "00402554"
+  },
+  {
+   "name": "FUN_00402580",
+   "address": "00402580"
+  },
+  {
+   "name": "FUN_00402688",
+   "address": "00402688"
+  },
+  {
+   "name": "FUN_004026c4",
+   "address": "004026c4"
+  },
+  {
+   "name": "FUN_004026ec",
+   "address": "004026ec"
+  },
+  {
+   "name": "FUN_004028c4",
+   "address": "004028c4"
+  },
+  {
+   "name": "FUN_004028dc",
+   "address": "004028dc"
+  },
+  {
+   "name": "FUN_0040293c",
+   "address": "0040293c"
+  },
+  {
+   "name": "FUN_00402a64",
+   "address": "00402a64"
+  },
+  {
+   "name": "FUN_00402b1c",
+   "address": "00402b1c"
+  },
+  {
+   "name": "FUN_00402bb4",
+   "address": "00402bb4"
+  },
+  {
+   "name": "FUN_00402bd0",
+   "address": "00402bd0"
+  },
+  {
+   "name": "FUN_00402bd4",
+   "address": "00402bd4"
+  },
+  {
+   "name": "FUN_00402bd8",
+   "address": "00402bd8"
+  },
+  {
+   "name": "FUN_00402c0c",
+   "address": "00402c0c"
+  },
+  {
+   "name": "FUN_00402c68",
+   "address": "00402c68"
+  },
+  {
+   "name": "FUN_00402da4",
+   "address": "00402da4"
+  },
+  {
+   "name": "FUN_00402de8",
+   "address": "00402de8"
+  },
+  {
+   "name": "FUN_00402e08",
+   "address": "00402e08"
+  },
+  {
+   "name": "FUN_00402e64",
+   "address": "00402e64"
+  },
+  {
+   "name": "FUN_00402e88",
+   "address": "00402e88"
+  },
+  {
+   "name": "FUN_00402ed4",
+   "address": "00402ed4"
+  },
+  {
+   "name": "FUN_00402f60",
+   "address": "00402f60"
+  },
+  {
+   "name": "FUN_00402f78",
+   "address": "00402f78"
+  },
+  {
+   "name": "FUN_00402fd4",
+   "address": "00402fd4"
+  },
+  {
+   "name": "FUN_00403044",
+   "address": "00403044"
+  },
+  {
+   "name": "FUN_004030b0",
+   "address": "004030b0"
+  },
+  {
+   "name": "FUN_004030c8",
+   "address": "004030c8"
+  },
+  {
+   "name": "FUN_00403108",
+   "address": "00403108"
+  },
+  {
+   "name": "FUN_00403178",
+   "address": "00403178"
+  },
+  {
+   "name": "FUN_004032cf",
+   "address": "004032cf"
+  },
+  {
+   "name": "FUN_00403322",
+   "address": "00403322"
+  },
+  {
+   "name": "FUN_00403589",
+   "address": "00403589"
+  },
+  {
+   "name": "FUN_00403678",
+   "address": "00403678"
+  },
+  {
+   "name": "FUN_004036b0",
+   "address": "004036b0"
+  },
+  {
+   "name": "FUN_0040378c",
+   "address": "0040378c"
+  },
+  {
+   "name": "FUN_0040389c",
+   "address": "0040389c"
+  },
+  {
+   "name": "FUN_004038bc",
+   "address": "004038bc"
+  },
+  {
+   "name": "FUN_00403930",
+   "address": "00403930"
+  },
+  {
+   "name": "FUN_00403a68",
+   "address": "00403a68"
+  },
+  {
+   "name": "FUN_00403a80",
+   "address": "00403a80"
+  },
+  {
+   "name": "FUN_00403ae8",
+   "address": "00403ae8"
+  },
+  {
+   "name": "FUN_00403c30",
+   "address": "00403c30"
+  },
+  {
+   "name": "FUN_00403c58",
+   "address": "00403c58"
+  },
+  {
+   "name": "FUN_00403cfc",
+   "address": "00403cfc"
+  },
+  {
+   "name": "FUN_00403d70",
+   "address": "00403d70"
+  },
+  {
+   "name": "FUN_00403da8",
+   "address": "00403da8"
+  },
+  {
+   "name": "FUN_00403df4",
+   "address": "00403df4"
+  },
+  {
+   "name": "FUN_00403e1c",
+   "address": "00403e1c"
+  },
+  {
+   "name": "FUN_00403e28",
+   "address": "00403e28"
+  },
+  {
+   "name": "FUN_00403f18",
+   "address": "00403f18"
+  },
+  {
+   "name": "FUN_00403f34",
+   "address": "00403f34"
+  },
+  {
+   "name": "FUN_00403f44",
+   "address": "00403f44"
+  },
+  {
+   "name": "FUN_00403fa4",
+   "address": "00403fa4"
+  },
+  {
+   "name": "FUN_00403fb9",
+   "address": "00403fb9"
+  },
+  {
+   "name": "FUN_00403ff2",
+   "address": "00403ff2"
+  },
+  {
+   "name": "FUN_00404007",
+   "address": "00404007"
+  },
+  {
+   "name": "FUN_00404010",
+   "address": "00404010"
+  },
+  {
+   "name": "FUN_00404040",
+   "address": "00404040"
+  },
+  {
+   "name": "FUN_00404058",
+   "address": "00404058"
+  },
+  {
+   "name": "FUN_004040d0",
+   "address": "004040d0"
+  },
+  {
+   "name": "FUN_004041ec",
+   "address": "004041ec"
+  },
+  {
+   "name": "FUN_00404200",
+   "address": "00404200"
+  },
+  {
+   "name": "FUN_00404238",
+   "address": "00404238"
+  },
+  {
+   "name": "FUN_00404280",
+   "address": "00404280"
+  },
+  {
+   "name": "FUN_0040429c",
+   "address": "0040429c"
+  },
+  {
+   "name": "FUN_0040431c",
+   "address": "0040431c"
+  },
+  {
+   "name": "FUN_0040439c",
+   "address": "0040439c"
+  },
+  {
+   "name": "FUN_004043f8",
+   "address": "004043f8"
+  },
+  {
+   "name": "FUN_00404408",
+   "address": "00404408"
+  },
+  {
+   "name": "FUN_0040441c",
+   "address": "0040441c"
+  },
+  {
+   "name": "FUN_0040445c",
+   "address": "0040445c"
+  },
+  {
+   "name": "FUN_004044c4",
+   "address": "004044c4"
+  },
+  {
+   "name": "FUN_004044e0",
+   "address": "004044e0"
+  },
+  {
+   "name": "FUN_0040457c",
+   "address": "0040457c"
+  },
+  {
+   "name": "FUN_004046d8",
+   "address": "004046d8"
+  },
+  {
+   "name": "FUN_0040473c",
+   "address": "0040473c"
+  },
+  {
+   "name": "FUN_0040487c",
+   "address": "0040487c"
+  },
+  {
+   "name": "FUN_004048d0",
+   "address": "004048d0"
+  },
+  {
+   "name": "FUN_004048e8",
+   "address": "004048e8"
+  },
+  {
+   "name": "FUN_004048fc",
+   "address": "004048fc"
+  },
+  {
+   "name": "FUN_00404914",
+   "address": "00404914"
+  },
+  {
+   "name": "FUN_00404928",
+   "address": "00404928"
+  },
+  {
+   "name": "FUN_0040493c",
+   "address": "0040493c"
+  },
+  {
+   "name": "FUN_00404954",
+   "address": "00404954"
+  },
+  {
+   "name": "FUN_00404968",
+   "address": "00404968"
+  },
+  {
+   "name": "FUN_00404980",
+   "address": "00404980"
+  },
+  {
+   "name": "FUN_00404994",
+   "address": "00404994"
+  },
+  {
+   "name": "FUN_004049a8",
+   "address": "004049a8"
+  },
+  {
+   "name": "FUN_004049bc",
+   "address": "004049bc"
+  },
+  {
+   "name": "FUN_004049d4",
+   "address": "004049d4"
+  },
+  {
+   "name": "FUN_004049ec",
+   "address": "004049ec"
+  },
+  {
+   "name": "FUN_00404a00",
+   "address": "00404a00"
+  },
+  {
+   "name": "FUN_00404a18",
+   "address": "00404a18"
+  },
+  {
+   "name": "FUN_00404a2c",
+   "address": "00404a2c"
+  },
+  {
+   "name": "FUN_00404a40",
+   "address": "00404a40"
+  },
+  {
+   "name": "FUN_00404a58",
+   "address": "00404a58"
+  },
+  {
+   "name": "FUN_00404a6c",
+   "address": "00404a6c"
+  },
+  {
+   "name": "FUN_00404a84",
+   "address": "00404a84"
+  },
+  {
+   "name": "FUN_00404a98",
+   "address": "00404a98"
+  },
+  {
+   "name": "FUN_00404aac",
+   "address": "00404aac"
+  },
+  {
+   "name": "FUN_00404ac0",
+   "address": "00404ac0"
+  },
+  {
+   "name": "FUN_00404ad8",
+   "address": "00404ad8"
+  },
+  {
+   "name": "FUN_00404b1c",
+   "address": "00404b1c"
+  },
+  {
+   "name": "FUN_00404b74",
+   "address": "00404b74"
+  },
+  {
+   "name": "FUN_00404cfc",
+   "address": "00404cfc"
+  },
+  {
+   "name": "FUN_00404d10",
+   "address": "00404d10"
+  },
+  {
+   "name": "FUN_00404d70",
+   "address": "00404d70"
+  },
+  {
+   "name": "FUN_00404d88",
+   "address": "00404d88"
+  },
+  {
+   "name": "FUN_00404db8",
+   "address": "00404db8"
+  },
+  {
+   "name": "FUN_00404ddc",
+   "address": "00404ddc"
+  },
+  {
+   "name": "FUN_00404df0",
+   "address": "00404df0"
+  },
+  {
+   "name": "FUN_00404f08",
+   "address": "00404f08"
+  },
+  {
+   "name": "FUN_00404f7c",
+   "address": "00404f7c"
+  },
+  {
+   "name": "FUN_00404f98",
+   "address": "00404f98"
+  },
+  {
+   "name": "FUN_00404fc0",
+   "address": "00404fc0"
+  },
+  {
+   "name": "FUN_00404ff0",
+   "address": "00404ff0"
+  },
+  {
+   "name": "FUN_00405034",
+   "address": "00405034"
+  },
+  {
+   "name": "FUN_004052bc",
+   "address": "004052bc"
+  },
+  {
+   "name": "FUN_004052ec",
+   "address": "004052ec"
+  },
+  {
+   "name": "FUN_00405338",
+   "address": "00405338"
+  },
+  {
+   "name": "FUN_004055f0",
+   "address": "004055f0"
+  },
+  {
+   "name": "FUN_00405620",
+   "address": "00405620"
+  },
+  {
+   "name": "FUN_00405a6c",
+   "address": "00405a6c"
+  },
+  {
+   "name": "FUN_00405b04",
+   "address": "00405b04"
+  },
+  {
+   "name": "FUN_00405f4c",
+   "address": "00405f4c"
+  },
+  {
+   "name": "FUN_00405fe4",
+   "address": "00405fe4"
+  },
+  {
+   "name": "FUN_004062b8",
+   "address": "004062b8"
+  },
+  {
+   "name": "FUN_004065ac",
+   "address": "004065ac"
+  },
+  {
+   "name": "FUN_004066e8",
+   "address": "004066e8"
+  },
+  {
+   "name": "FUN_00406704",
+   "address": "00406704"
+  },
+  {
+   "name": "FUN_0040675c",
+   "address": "0040675c"
+  },
+  {
+   "name": "FUN_004067a4",
+   "address": "004067a4"
+  },
+  {
+   "name": "FUN_00406804",
+   "address": "00406804"
+  },
+  {
+   "name": "FUN_00406854",
+   "address": "00406854"
+  },
+  {
+   "name": "FUN_004068bc",
+   "address": "004068bc"
+  },
+  {
+   "name": "FUN_004068d0",
+   "address": "004068d0"
+  },
+  {
+   "name": "FUN_00406914",
+   "address": "00406914"
+  },
+  {
+   "name": "FUN_00406a30",
+   "address": "00406a30"
+  },
+  {
+   "name": "FUN_00406a40",
+   "address": "00406a40"
+  },
+  {
+   "name": "FUN_00406ae4",
+   "address": "00406ae4"
+  },
+  {
+   "name": "FUN_00406af8",
+   "address": "00406af8"
+  },
+  {
+   "name": "FUN_00406b08",
+   "address": "00406b08"
+  },
+  {
+   "name": "FUN_00406b0c",
+   "address": "00406b0c"
+  },
+  {
+   "name": "FUN_00406b60",
+   "address": "00406b60"
+  },
+  {
+   "name": "FUN_00406b78",
+   "address": "00406b78"
+  },
+  {
+   "name": "FUN_00406bb0",
+   "address": "00406bb0"
+  },
+  {
+   "name": "FUN_00406bc4",
+   "address": "00406bc4"
+  },
+  {
+   "name": "FUN_00406bd8",
+   "address": "00406bd8"
+  },
+  {
+   "name": "FUN_00406d4c",
+   "address": "00406d4c"
+  },
+  {
+   "name": "FUN_00406dc0",
+   "address": "00406dc0"
+  },
+  {
+   "name": "FUN_00406f70",
+   "address": "00406f70"
+  },
+  {
+   "name": "FUN_00406fe8",
+   "address": "00406fe8"
+  },
+  {
+   "name": "FUN_00407008",
+   "address": "00407008"
+  },
+  {
+   "name": "FUN_004071e8",
+   "address": "004071e8"
+  },
+  {
+   "name": "FUN_00407210",
+   "address": "00407210"
+  },
+  {
+   "name": "FUN_00407270",
+   "address": "00407270"
+  },
+  {
+   "name": "FUN_004072e0",
+   "address": "004072e0"
+  },
+  {
+   "name": "FUN_004072f8",
+   "address": "004072f8"
+  },
+  {
+   "name": "FUN_00407308",
+   "address": "00407308"
+  },
+  {
+   "name": "FUN_0040730c",
+   "address": "0040730c"
+  },
+  {
+   "name": "FUN_00407310",
+   "address": "00407310"
+  },
+  {
+   "name": "FUN_004073e4",
+   "address": "004073e4"
+  },
+  {
+   "name": "FUN_00407450",
+   "address": "00407450"
+  },
+  {
+   "name": "FUN_00407550",
+   "address": "00407550"
+  },
+  {
+   "name": "FUN_004075d4",
+   "address": "004075d4"
+  },
+  {
+   "name": "FUN_004075e4",
+   "address": "004075e4"
+  },
+  {
+   "name": "FUN_00407648",
+   "address": "00407648"
+  },
+  {
+   "name": "FUN_0040764c",
+   "address": "0040764c"
+  },
+  {
+   "name": "FUN_00407650",
+   "address": "00407650"
+  },
+  {
+   "name": "FUN_00407658",
+   "address": "00407658"
+  },
+  {
+   "name": "FUN_00407668",
+   "address": "00407668"
+  },
+  {
+   "name": "FUN_00407678",
+   "address": "00407678"
+  },
+  {
+   "name": "FUN_0040768c",
+   "address": "0040768c"
+  },
+  {
+   "name": "FUN_00407694",
+   "address": "00407694"
+  },
+  {
+   "name": "FUN_004076d2",
+   "address": "004076d2"
+  },
+  {
+   "name": "FUN_0040771c",
+   "address": "0040771c"
+  },
+  {
+   "name": "FUN_00407749",
+   "address": "00407749"
+  },
+  {
+   "name": "FUN_0040780f",
+   "address": "0040780f"
+  },
+  {
+   "name": "FUN_0040791d",
+   "address": "0040791d"
+  },
+  {
+   "name": "FUN_00407935",
+   "address": "00407935"
+  },
+  {
+   "name": "FUN_00407952",
+   "address": "00407952"
+  },
+  {
+   "name": "FUN_00407a22",
+   "address": "00407a22"
+  },
+  {
+   "name": "FUN_00407aa0",
+   "address": "00407aa0"
+  },
+  {
+   "name": "FUN_00407cf0",
+   "address": "00407cf0"
+  },
+  {
+   "name": "FUN_00407d25",
+   "address": "00407d25"
+  },
+  {
+   "name": "FUN_00407d90",
+   "address": "00407d90"
+  },
+  {
+   "name": "FUN_00407dcf",
+   "address": "00407dcf"
+  },
+  {
+   "name": "FUN_00407e44",
+   "address": "00407e44"
+  },
+  {
+   "name": "FUN_00407ecc",
+   "address": "00407ecc"
+  },
+  {
+   "name": "FUN_00407fbd",
+   "address": "00407fbd"
+  },
+  {
+   "name": "FUN_00408291",
+   "address": "00408291"
+  },
+  {
+   "name": "FUN_004083fc",
+   "address": "004083fc"
+  },
+  {
+   "name": "FUN_0040840f",
+   "address": "0040840f"
+  },
+  {
+   "name": "FUN_0040842b",
+   "address": "0040842b"
+  },
+  {
+   "name": "FUN_00408470",
+   "address": "00408470"
+  },
+  {
+   "name": "FUN_004087cd",
+   "address": "004087cd"
+  },
+  {
+   "name": "FUN_004088c4",
+   "address": "004088c4"
+  },
+  {
+   "name": "FUN_0040890f",
+   "address": "0040890f"
+  },
+  {
+   "name": "FUN_00408bbf",
+   "address": "00408bbf"
+  },
+  {
+   "name": "FUN_00408ce3",
+   "address": "00408ce3"
+  },
+  {
+   "name": "FUN_00408d6a",
+   "address": "00408d6a"
+  },
+  {
+   "name": "FUN_004091ee",
+   "address": "004091ee"
+  },
+  {
+   "name": "HID.DLL::HidD_GetAttributes",
+   "address": "00409244"
+  },
+  {
+   "name": "HID.DLL::HidD_GetHidGuid",
+   "address": "0040924a"
+  },
+  {
+   "name": "SETUPAPI.DLL::SetupDiDestroyDeviceInfoList",
+   "address": "00409250"
+  },
+  {
+   "name": "SETUPAPI.DLL::SetupDiEnumDeviceInterfaces",
+   "address": "00409256"
+  },
+  {
+   "name": "SETUPAPI.DLL::SetupDiGetClassDevsA",
+   "address": "0040925c"
+  },
+  {
+   "name": "SETUPAPI.DLL::SetupDiGetDeviceInterfaceDetailA",
+   "address": "00409262"
+  },
+  {
+   "name": "KERNEL32.DLL::CancelIo",
+   "address": "00409268"
+  },
+  {
+   "name": "KERNEL32.DLL::CloseHandle",
+   "address": "0040926e"
+  },
+  {
+   "name": "KERNEL32.DLL::CreateEventA",
+   "address": "00409274"
+  },
+  {
+   "name": "KERNEL32.DLL::CreateFileA",
+   "address": "0040927a"
+  },
+  {
+   "name": "KERNEL32.DLL::ExitProcess",
+   "address": "00409280"
+  },
+  {
+   "name": "KERNEL32.DLL::FreeEnvironmentStringsA",
+   "address": "00409286"
+  },
+  {
+   "name": "KERNEL32.DLL::GetACP",
+   "address": "0040928c"
+  },
+  {
+   "name": "KERNEL32.DLL::GetCPInfo",
+   "address": "00409292"
+  },
+  {
+   "name": "KERNEL32.DLL::GetCurrentThreadId",
+   "address": "00409298"
+  },
+  {
+   "name": "KERNEL32.DLL::GetEnvironmentStrings",
+   "address": "0040929e"
+  },
+  {
+   "name": "KERNEL32.DLL::GetFileType",
+   "address": "004092a4"
+  },
+  {
+   "name": "KERNEL32.DLL::GetLastError",
+   "address": "004092aa"
+  },
+  {
+   "name": "KERNEL32.DLL::GetLocalTime",
+   "address": "004092b0"
+  },
+  {
+   "name": "KERNEL32.DLL::GetModuleFileNameA",
+   "address": "004092b6"
+  },
+  {
+   "name": "KERNEL32.DLL::GetModuleHandleA",
+   "address": "004092bc"
+  },
+  {
+   "name": "KERNEL32.DLL::GetOEMCP",
+   "address": "004092c2"
+  },
+  {
+   "name": "KERNEL32.DLL::GetOverlappedResult",
+   "address": "004092c8"
+  },
+  {
+   "name": "KERNEL32.DLL::GetProcAddress",
+   "address": "004092ce"
+  },
+  {
+   "name": "KERNEL32.DLL::GetProcessHeap",
+   "address": "004092d4"
+  },
+  {
+   "name": "KERNEL32.DLL::GetStartupInfoA",
+   "address": "004092da"
+  },
+  {
+   "name": "KERNEL32.DLL::GetStdHandle",
+   "address": "004092e0"
+  },
+  {
+   "name": "KERNEL32.DLL::GetStringTypeW",
+   "address": "004092e6"
+  },
+  {
+   "name": "KERNEL32.DLL::GetTickCount",
+   "address": "004092ec"
+  },
+  {
+   "name": "KERNEL32.DLL::GetVersion",
+   "address": "004092f2"
+  },
+  {
+   "name": "KERNEL32.DLL::GlobalMemoryStatus",
+   "address": "004092fe"
+  },
+  {
+   "name": "KERNEL32.DLL::HeapAlloc",
+   "address": "00409304"
+  },
+  {
+   "name": "KERNEL32.DLL::HeapFree",
+   "address": "0040930a"
+  },
+  {
+   "name": "KERNEL32.DLL::RaiseException",
+   "address": "00409316"
+  },
+  {
+   "name": "KERNEL32.DLL::ReadFile",
+   "address": "0040931c"
+  },
+  {
+   "name": "KERNEL32.DLL::ResetEvent",
+   "address": "00409322"
+  },
+  {
+   "name": "KERNEL32.DLL::RtlUnwind",
+   "address": "00409328"
+  },
+  {
+   "name": "KERNEL32.DLL::SetConsoleCtrlHandler",
+   "address": "0040932e"
+  },
+  {
+   "name": "KERNEL32.DLL::SetFilePointer",
+   "address": "00409334"
+  },
+  {
+   "name": "KERNEL32.DLL::SetHandleCount",
+   "address": "0040933a"
+  },
+  {
+   "name": "KERNEL32.DLL::Sleep",
+   "address": "00409340"
+  },
+  {
+   "name": "KERNEL32.DLL::TlsAlloc",
+   "address": "00409346"
+  },
+  {
+   "name": "KERNEL32.DLL::TlsFree",
+   "address": "0040934c"
+  },
+  {
+   "name": "KERNEL32.DLL::TlsGetValue",
+   "address": "00409352"
+  },
+  {
+   "name": "KERNEL32.DLL::TlsSetValue",
+   "address": "00409358"
+  },
+  {
+   "name": "KERNEL32.DLL::UnhandledExceptionFilter",
+   "address": "0040935e"
+  },
+  {
+   "name": "KERNEL32.DLL::VirtualAlloc",
+   "address": "00409364"
+  },
+  {
+   "name": "KERNEL32.DLL::VirtualFree",
+   "address": "0040936a"
+  },
+  {
+   "name": "KERNEL32.DLL::WaitForMultipleObjects",
+   "address": "00409370"
+  },
+  {
+   "name": "KERNEL32.DLL::WriteFile",
+   "address": "00409376"
+  },
+  {
+   "name": "USER32.DLL::EnumThreadWindows",
+   "address": "0040937c"
+  },
+  {
+   "name": "USER32.DLL::MessageBoxA",
+   "address": "00409382"
+  },
+  {
+   "name": "USER32.DLL::wsprintfA",
+   "address": "00409388"
+  }
+ ],
+ "strings_hid": {
+  "items": [
+   {
+    "address": "0040e23c",
+    "value": "HID.DLL",
+    "type": "TerminatedCString",
+    "length": 8
+   },
+   {
+    "address": "0040e26b",
+    "value": "HidD_GetAttributes",
+    "type": "TerminatedCString",
+    "length": 19
+   },
+   {
+    "address": "0040e281",
+    "value": "HidD_GetHidGuid",
+    "type": "TerminatedCString",
+    "length": 16
+   }
+  ],
+  "offset": 0,
+  "limit": 50,
+  "total": 3,
+  "has_more": false
+ },
+ "strings_led": {
+  "items": [
+   {
+    "address": "0040a2a1",
+    "value": "hrdir_b.c: LoadLibrary != mmdll borlndmm failed",
+    "type": "string",
+    "length": 48
+   },
+   {
+    "address": "0040bb98",
+    "value": "Assertion failed: ",
+    "type": "string",
+    "length": 19
+   },
+   {
+    "address": "0040e59d",
+    "value": "UnhandledExceptionFilter",
+    "type": "TerminatedCString",
+    "length": 25
+   },
+   {
+    "address": "0040f03c",
+    "value": "MSILedDll.dll",
+    "type": "TerminatedCString",
+    "length": 14
+   },
+   {
+    "address": "0041051e",
+    "value": "FileDescription",
+    "type": "TerminatedUnicode",
+    "length": 32
+   }
+  ],
+  "offset": 0,
+  "limit": 50,
+  "total": 5,
+  "has_more": false
+ },
+ "strings_msi": {
+  "items": [
+   {
+    "address": "0040f03c",
+    "value": "MSILedDll.dll",
+    "type": "TerminatedCString",
+    "length": 14
+   }
+  ],
+  "offset": 0,
+  "limit": 50,
+  "total": 1,
+  "has_more": false
+ },
+ "strings_setup": {
+  "items": [
+   {
+    "address": "0040e244",
+    "value": "SETUPAPI.DLL",
+    "type": "TerminatedCString",
+    "length": 13
+   },
+   {
+    "address": "0040e293",
+    "value": "SetupDiDestroyDeviceInfoList",
+    "type": "TerminatedCString",
+    "length": 29
+   },
+   {
+    "address": "0040e2b3",
+    "value": "SetupDiEnumDeviceInterfaces",
+    "type": "TerminatedCString",
+    "length": 28
+   },
+   {
+    "address": "0040e2d1",
+    "value": "SetupDiGetClassDevsA",
+    "type": "TerminatedCString",
+    "length": 21
+   },
+   {
+    "address": "0040e2e9",
+    "value": "SetupDiGetDeviceInterfaceDetailA",
+    "type": "TerminatedCString",
+    "length": 33
+   }
+  ],
+  "offset": 0,
+  "limit": 50,
+  "total": 5,
+  "has_more": false
+ },
+ "decompile_004018a8__SetType": {
+  "function": {
+   "name": "_SetType",
+   "address": "004018a8"
+  },
+  "code": "\nbool __cdecl _SetType(char param_1,char param_2,char param_3,char param_4)\n\n{\n  uint uVar1;\n  int iVar2;\n  undefined4 *puVar3;\n  undefined4 *puVar4;\n  undefined4 local_24;\n  char local_20;\n  char local_1f;\n  char local_1e;\n  \n  puVar3 = &DAT_0040a120;\n  puVar4 = &local_24;\n                    /* 0x18a8  1  _SetType */\n  for (iVar2 = 8; iVar2 != 0; iVar2 = iVar2 + -1) {\n    *puVar4 = *puVar3;\n    puVar3 = puVar3 + 1;\n    puVar4 = puVar4 + 1;\n  }\n  local_24._3_1_ = param_1;\n  if (param_1 == '\\x02') {\n    local_20 = -1 - param_2;\n    local_1f = -1 - param_3;\n    local_1e = -1 - param_4;\n  }\n  else {\n    local_20 = param_2;\n    local_1f = param_3;\n    local_1e = param_4;\n  }\n  uVar1 = FUN_00401804(0,0x20,&local_24);\n  return uVar1 != 0;\n}\n\n",
+  "truncated": false
+ },
+ "decompile_00409244_HID.DLL::HidD_GetAttributes": {
+  "function": {
+   "name": "HID.DLL::HidD_GetAttributes",
+   "address": "00409244"
+  },
+  "code": "\nvoid __stdcall HidD_GetAttributes(void)\n\n{\n                    /* WARNING: Could not recover jumptable at 0x00409244. Too many branches */\n                    /* WARNING: Treating indirect jump as call */\n  HidD_GetAttributes();\n  return;\n}\n\n",
+  "truncated": false
+ },
+ "decompile_0040924a_HID.DLL::HidD_GetHidGuid": {
+  "function": {
+   "name": "HID.DLL::HidD_GetHidGuid",
+   "address": "0040924a"
+  },
+  "code": "\nvoid __stdcall HidD_GetHidGuid(void)\n\n{\n                    /* WARNING: Could not recover jumptable at 0x0040924a. Too many branches */\n                    /* WARNING: Treating indirect jump as call */\n  HidD_GetHidGuid();\n  return;\n}\n\n",
+  "truncated": false
+ }
+}
