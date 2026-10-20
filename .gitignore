@@ -27,4 +27,9 @@ GhidraMCP/extension/
 *.lnk
 *.cab
 
+# Third-party cloned tool repos (vendored by git clone, not part of this project)
+/GhidraMCP/
+/ISx/
+/iss_extract/
+
 __pycache__/
