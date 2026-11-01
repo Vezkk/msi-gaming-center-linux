@@ -43,7 +43,8 @@ int main(int argc, char **argv) {
     }
 
     QSettings s;
-    QColor color = QColor(s.value(QStringLiteral("led/lastRgb"), QStringLiteral("#400000")).toString());
+    QColor color = QColor(msigcLedLastRgb());
+    if (!color.isValid()) color = QColor(QStringLiteral("#400000"));
     bool lightsOn = s.value(QStringLiteral("tray/lightsOn"), true).toBool();
 
     QSystemTrayIcon tray;
@@ -59,16 +60,35 @@ int main(int argc, char **argv) {
     auto *actQuit = menu.addAction(QStringLiteral("Quit"));
 
     auto setLights = [&](bool on) {
+        QStringList a;
+        QColor nextColor = color;
+        int nextMode = msigcLedLastMode(0);
+        if (on) {
+            // Restore: re-apply the last verified color+mode (GUI persists
+            // both to the shared file, so the tray follows the panel).
+            nextColor = QColor(msigcLedLastRgb());
+            if (!nextColor.isValid()) nextColor = QColor(QStringLiteral("#400000"));
+            a = {QStringLiteral("led"), QStringLiteral("set"),
+                 QStringLiteral("--bus=superio"),
+                 QStringLiteral("--rgb=") + nextColor.name(QColor::HexRgb),
+                 QStringLiteral("--mode=") + QString::number(nextMode),
+                 QStringLiteral("--allow-writes")};
+        } else {
+            a = {QStringLiteral("led"), QStringLiteral("off"),
+                 QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")};
+        }
+        const QString out = msigcRunSudoCli(a);
+        const bool ok = out.startsWith(QStringLiteral("superio led"))
+            || out.startsWith(QStringLiteral("led report sent"));
+        if (!ok) {
+            tray.setToolTip(out);
+            return;
+        }
         lightsOn = on;
         s.setValue(QStringLiteral("tray/lightsOn"), on);
-        const QString out = msigcRunSudoCli({QStringLiteral("led"),
-                                        on ? QStringLiteral("on") : QStringLiteral("off"),
-                                        QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")});
-        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        if (on) color = nextColor;
         tray.setIcon(makeIcon(color, on));
-        tray.setToolTip(ok
-                            ? QStringLiteral("MSI Gaming Center — Lights: %1").arg(on ? QStringLiteral("ON") : QStringLiteral("OFF"))
-                            : out);
+        tray.setToolTip(QStringLiteral("MSI Gaming Center — Lights: %1").arg(on ? QStringLiteral("ON") : QStringLiteral("OFF")));
         actOn->setEnabled(!on);
         actOff->setEnabled(on);
     };
@@ -76,21 +96,23 @@ int main(int argc, char **argv) {
     auto changeColor = [&]() {
         const QColor c = QColorDialog::getColor(color, nullptr, QStringLiteral("Pick LED color"));
         if (!c.isValid()) return;
-        color = c;
-        s.setValue(QStringLiteral("led/lastRgb"), c.name());
+        const int mode = msigcLedLastMode(0);
         const QStringList a = {QStringLiteral("led"), QStringLiteral("set"),
-                               QStringLiteral("--bus=superio"), QStringLiteral("--rgb="),
-                               QStringLiteral("%1%2%3")
-                                   .arg(c.red(), 2, 16, QChar('0'))
-                                   .arg(c.green(), 2, 16, QChar('0'))
-                                   .arg(c.blue(), 2, 16, QChar('0')),
-                               QStringLiteral("--mode=0"), QStringLiteral("--allow-writes")};
+                               QStringLiteral("--bus=superio"),
+                               QStringLiteral("--rgb=") + c.name(QColor::HexRgb),
+                               QStringLiteral("--mode=") + QString::number(mode),
+                               QStringLiteral("--allow-writes")};
         const QString out = msigcRunSudoCli(a);
-        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        const bool ok = out.startsWith(QStringLiteral("superio led"))
+            || out.startsWith(QStringLiteral("led report sent"));
+        if (!ok) {
+            tray.setToolTip(out);
+            return;
+        }
+        color = c;
+        msigcSetLedLast(c.name(QColor::HexRgb), mode);
         tray.setIcon(makeIcon(color, lightsOn));
-        tray.setToolTip(ok
-                            ? QStringLiteral("MSI Gaming Center — Color: %1").arg(c.name())
-                            : out);
+        tray.setToolTip(QStringLiteral("MSI Gaming Center — Color: %1").arg(c.name()));
     };
 
     QObject::connect(actOn, &QAction::triggered, [&] { setLights(true); });

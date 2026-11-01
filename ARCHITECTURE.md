@@ -253,17 +253,23 @@ output-enable. `SetS3Mode #45` RMWs bank-8 reg 0 with `OR 8` (bool true) /
 `AND 247` (false) → bit 3 = SW output enable; `SWControl_SwitchMode #51`
 selects effect modes via `(reg0 AND 232) OR 128/129/130`. Port `set_zones`
 now runs enable + output-on before colors; rollback value `0x00` is
-known-safe (the already-observed state). The output bit now has its own
-subcommand mirroring the vendor pair: `msi-gc led on|off --bus=superio`
-(RMW set/clear bit 3 only — mode/color bits untouched, so `led on` brings
-the last color/effect back); the GUI "Lights on/off" buttons call it and
-the Settings tab can run `led off` on exit. Post-boot finding (2026-10-20):
-after a cold boot the firmware owns the LED block (reg0 bit 4 = firmware
-control), and a naked bit-3 RMW is silently ignored by the hardware engine
-whenever software control is not active — `led on|off` therefore folds
-`EnableSWControl` into the same write (`reg0 AND 0xEF` + bit-3 set/clear),
-matching the vendor, which runs `EnableSWControl` before every control
-write. Write test #3 (correct regs): `SetColor` white to `0x02–0x04`, mode 0 →
+known-safe (the already-observed state). Runtime on/off (corrected 2026-10-20 — the reg0 read-back experiment,
+order fixed live 2026-11-01):
+`LEDoff #54` is the UI's runtime off — zero color regs 2,3,4 and mask reg 0
+with `AND 104` (0x68: drop bit 7 engine-enable + mode bits, keep bit 3).
+Live proof: reg0 toggled `0xaa ↔ 0xa2` with correct read-backs while the
+LEDs kept visibly breathing — bit 3 alone is *not* the runtime power gate
+(its `SetS3Mode` name points at S3-sleep behavior). Order matters: masking
+reg 0 first in one batched bank-select left colors at `FF,00,00` with lights
+still on (2026-11-01); enable SW control → zero `0x02–0x04` via the proven
+per-reg sequence → mask reg 0 last round-trips to `00,00,00` with lights out.
+Port: CLI `led off` = vendor `LEDoff` (stashes color+mode in
+`~/.cache/msi-gc/led-state` first, fails closed with `led off incomplete`
+unless the read-back shows `0,0,0`),
+`led on` = restores the stash via the `SetColor` sequence with
+`verify_colors_match` (else bit-3 fallback); GUI/tray "on" re-applies the last color+mode, "off" runs
+`led off`; `output_on`/`output_off` stay as the low-level S3 bit pair.
+Write test #3 (correct regs): `SetColor` white to `0x02–0x04`, mode 0 →
 **static white bars — full color control confirmed** on the B908. Known
 quirk: full-duty white skews faintly purple (R+B dies overpower green;
 a 9% R/B trim made no visible difference — diffuser/perception, left as

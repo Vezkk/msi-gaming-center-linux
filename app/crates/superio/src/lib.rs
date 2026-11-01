@@ -437,6 +437,33 @@ impl Sio {
         Ok(())
     }
 
+    /// Vendor `LEDoff #54` — the UI's runtime "lights off": zero the color
+    /// regs (2,3,4) and mask reg 0 with `AND 104` (0x68), clearing bit 7
+    /// (engine enable) and the mode bits 0–1 while keeping bit 3 (the
+    /// `SetS3Mode` pair, which the vendor leaves untouched here) and bits
+    /// 5–6; bit 4 stays cleared, so software control remains engaged.
+    ///
+    /// Order matters (live 2026-11-01: reg0-first left colors at FF,00,00
+    /// with lights still on): enable SW control, zero colors via the proven
+    /// per-reg sequence, then mask reg 0 last.
+    ///
+    /// Live evidence (2026-10-20, B908): toggling only bit 3 (reg0 `0xaa ↔
+    /// 0xa2`, read-back verified) left the LEDs visibly breathing — bit 3 is
+    /// *not* the runtime power gate.
+    pub fn led_off(&mut self, gate: WriteGate) -> Result<(), SioError> {
+        gate.check("led.superio.write").map_err(SioError::Safety)?;
+        self.enable_sw_control(gate)?;
+        for reg in [COLOR_REGS.0, COLOR_REGS.1, COLOR_REGS.2] {
+            self.write_reg(gate, reg, 0)?;
+        }
+        self.bank_select().map_err(SioError::Io)?;
+        self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
+        let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, led_off_masked(val)).map_err(SioError::Io)?;
+        self.bank_restore().map_err(SioError::Io)?;
+        Ok(())
+    }
+
     /// Vendor `SWControl_SwitchMode` (NuvotonLED #51): bank 8, index reg 0,
     /// read-modify-write `(val AND 0xE8) OR (0x80 + mode)`. Bit 7 set, effect
     /// in bits 0–1 (0 = static). The mask also clears bit 4, subsuming the
@@ -485,6 +512,12 @@ pub fn sw_mode_selected(val: u8, mode: u8) -> u8 {
 /// (output enable).
 pub fn sw_output_enabled(val: u8) -> u8 {
     val | 0x08
+}
+
+/// Mask from vendor `LEDoff #54`: reg 0 `AND 104` (0x68) — drop bit 7
+/// (engine enable) and the mode bits, keep bit 3 (S3 output) and bits 5–6.
+pub fn led_off_masked(val: u8) -> u8 {
+    val & 0x68
 }
 
 /// Inverse of `sw_output_enabled`: clear bit 3 only (LED output gate off
@@ -616,6 +649,16 @@ mod tests {
     }
 
     #[test]
+    fn led_off_mask_matches_vendor_and104() {
+        // LEDoff #54 keeps bit 3 (S3) + bits 5–6, drops bit 7 + mode bits.
+        assert_eq!(led_off_masked(0xAA), 0x28); // breathing stays parked after off
+        assert_eq!(led_off_masked(0xA2), 0x20); // live off-state seen 2026-10-20 (bit3 already clear)
+        assert_eq!(led_off_masked(0x88), 0x08); // static
+        assert_eq!(led_off_masked(0xFF), 0x68);
+        assert_eq!(led_off_masked(0x00), 0x00);
+    }
+
+    #[test]
     fn chip_id_combines_bytes() {
         let c = SioChip { cfg_port: 0x2E, id_high: 0xD5, id_low: 0x92 };
         assert_eq!(c.id(), 0xD592);
@@ -658,7 +701,11 @@ mod tests {
         assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
         let ro_err = sio.output_on(WriteGate::read_only()).unwrap_err();
         assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
+        let ro_err = sio.led_off(WriteGate::read_only()).unwrap_err();
+        assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
         let root_err = sio.output_off(WriteGate::with_writes_allowed(true)).unwrap_err();
+        assert!(matches!(root_err, SioError::Safety(SafetyError::RequiresRoot)));
+        let root_err = sio.led_off(WriteGate::with_writes_allowed(true)).unwrap_err();
         assert!(matches!(root_err, SioError::Safety(SafetyError::RequiresRoot)));
         assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused led write must not touch IO");
         let _ = std::fs::remove_file(&path);

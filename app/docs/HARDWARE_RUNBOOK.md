@@ -20,8 +20,8 @@ When in doubt, append `--dry-run` (never touches hardware, needs no gate).
 sudo ./target/debug/msi-gc led probe
 ```
 
-- Expect: regs `0x10–0x1F` dump + `zone-a/zone-b rgb=(…)`. This proves the
-  NCT6685D answers at ports `0xA00–0xA02`.
+- Expect: regs `0x00–0x1F` dump + `led color rgb=(…) (regs 0x02-0x04)`.
+  This proves the NCT6685D answers at ports `0xA00–0xA02`.
 - If `Operation not permitted` persists as root: the `nct6775` driver may
   own the chip — check `lsmod | grep nct`, `rmmod nct6775` (or unbind) and
   retry. Driver **or** raw port-IO, never both.
@@ -32,9 +32,10 @@ sudo ./target/debug/msi-gc led probe
 ./target/debug/msi-gc led set --bus=superio --rgb=400000 --dry-run
 ```
 
-- Expect the six `W(0xA00/A01/A02)` lines from `ARCHITECTURE.md` §17
-  (regs `0x12,0x15,0x13,0x16,0x14,0x17`). Start dim red (`400000`), not full
-  white — first write should be visually obvious but gentle.
+- Expect the enable / output-on / mode / color `W(0xA00/A01/A02)` lines
+  from `ARCHITECTURE.md` §17 (color regs `0x02,0x03,0x04`). Start dim red
+  (`400000`), not full white — first write should be visually obvious but
+  gentle.
 
 ## 3. First LED write (root)
 
@@ -42,9 +43,27 @@ sudo ./target/debug/msi-gc led probe
 sudo ./target/debug/msi-gc led set --bus=superio --rgb=400000 --allow-writes
 ```
 
-- Expect `superio led set ok, verify zone-a=(64,0,0) zone-b=(64,0,0)`.
+- Expect `superio led set ok, verify rgb=(64,0,0)`.
 - Check the bars visually, then re-run `led probe` and compare.
 - Rollback: `--rgb=000000` (vendor `TurnOffLED` equivalent for these regs).
+
+## 3b. LED off/on (root, live 2026-11-01)
+
+```
+sudo ./target/release/msi-gc led off --bus=superio --allow-writes
+# expect: superio led off ok, reg0=0x.. rgb=(0,0,0) verify_colors_zeroed=true
+# (+ ", color+mode stashed for led on" when the stash saved)
+sudo ./target/release/msi-gc led probe
+# expect: 0x02-0x04 = 0x00, lights out
+sudo ./target/release/msi-gc led on --bus=superio --allow-writes
+# expect: superio led on ok, restored rgb=(...) verify_colors_match=true
+```
+
+- `off` fails closed: `led off incomplete` (stderr, non-zero exit, no `ok`
+  on stdout) unless the read-back shows `0,0,0`. Never trust the old
+  reg0-only message.
+- Stash lives where root writes it (`/root/.cache/msi-gc/led-state` under
+  sudo); inspect with `sudo cat`.
 
 ## 4. Fan driver (root)
 
@@ -71,6 +90,17 @@ sudo ./target/debug/msi-gc fan apply --knob=Gaming --allow-writes
   or a future daemon. Watch temps (`sensors`) throughout.
 
 ## 6. GUI (as your user — never as root)
+
+One-liner from the repo root (builds what is stale, starts panel + tray,
+replaces old instances; `./run.sh --help` for options, `--status`, `--stop`,
+`--verbose`, single-component launches, and a `./run.sh --cli …` backend
+passthrough):
+
+```
+./run.sh
+```
+
+Manual equivalent (what the script wraps):
 
 ```
 MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui

@@ -431,11 +431,11 @@ fn main() {
                 }
             }
             Some("on") | Some("off") => {
-                // LED output power on/off (vendor `SetS3Mode` heading):
-                // bank 8, reg 0, RMW set/clear bit 3. Mode/color bits stay
-                // untouched, so `led on` after `led off` brings the same
-                // effect/color back. Super-IO only; Super-IO path requires
-                // `--bus=superio` (the HID MCU wants its own protocol).
+                // `led off` = vendor `LEDoff`: enable SW control, zero colors,
+                // mask reg 0 with AND 0x68. `led on` restores the stashed
+                // color+mode via the SetColor sequence (fallback: bit-3 only).
+                // Super-IO only; Super-IO path requires `--bus=superio`
+                // (the HID MCU wants its own protocol).
                 if bus != "superio" {
                     eprintln!("led on/off needs --bus=superio (hid path: use led set --rgb=000000)");
                     std::process::exit(2);
@@ -443,10 +443,13 @@ fn main() {
                 let on = subcommand.as_deref() == Some("on");
                 if dry_run {
                     emit(&format!(
-                        "dry-run superio led {} (no hardware touched): \
-                         W(0xA00,FF); W(0xA00,08); W(0xA01,00); {}; W(0xA02,val)\n",
+                        "dry-run superio led {} (no hardware touched): {}\n",
                         if on { "on" } else { "off" },
-                        if on { "R(0xA02) OR 08" } else { "R(0xA02) AND F7" }
+                        if on {
+                            "restore stashed color+mode via SetColor sequence (fails closed with no stash)"
+                        } else {
+                            "LEDoff: enable SW ctl; W(0xA01,02..04)=0; W(0xA01,00); R(0xA02) AND 68"
+                        }
                     ));
                     return;
                 }
@@ -475,26 +478,67 @@ fn main() {
                     eprintln!("led {} failed: {}", if on { "on" } else { "off" }, e);
                     std::process::exit(1);
                 });
-                let write = if on {
-                    sio_dev.output_on(gate)
-                } else {
-                    sio_dev.output_off(gate)
-                };
-                if let Err(e) = write {
-                    eprintln!("led {} failed: {e}", if on { "on" } else { "off" });
+                if on {
+                    // Vendor "on" is a restore: re-apply the color+mode the
+                    // last `led off` stashed. Without a stash there is nothing
+                    // verified to restore (bit 3 alone is not the power gate),
+                    // so fail closed and point at `led set`.
+                    match led_state_load() {
+                        Some(((r, g, b), mode)) => {
+                            if let Err(e) = sio_dev.set_color(gate, (r, g, b), mode) {
+                                eprintln!("led on failed: {e}");
+                                std::process::exit(1);
+                            }
+                            match (sio_dev.read_bank_reg(8, 0x00), sio_dev.read_color()) {
+                                (Ok(v), Ok((vr, vg, vb))) => {
+                                    if (vr, vg, vb) != (r, g, b) {
+                                        eprintln!("led on incomplete: colors not restored (want {r},{g},{b} got {vr},{vg},{vb}), reg0=0x{v:02x}");
+                                        std::process::exit(1);
+                                    }
+                                    if (v & 0x80) == 0 || (v & 0x03) != mode {
+                                        eprintln!("led on incomplete: mode/engine bits wrong (want mode={mode} engine=1 got reg0=0x{v:02x})");
+                                        std::process::exit(1);
+                                    }
+                                    emit(&format!(
+                                        "superio led on ok, restored rgb=({r},{g},{b}) mode={mode}, reg0=0x{v:02x} verify_colors_match=true\n"
+                                    ));
+                                }
+                                _ => {
+                                    eprintln!("led on applied but read-back failed");
+                                    std::process::exit(1);
+                                }
+                            }
+                        }
+                        None => {
+                            eprintln!("led on failed: no stored color to restore (never offed on this machine); run `led set --bus=superio --rgb=RRGGBB --mode=N --allow-writes`");
+                            std::process::exit(1);
+                        }
+                    }
+                    return;
+                }
+                // off: stash the current color+mode first, then vendor `LEDoff`.
+                let stashed = led_state_save(&mut sio_dev);
+                if let Err(e) = sio_dev.led_off(gate) {
+                    eprintln!("led off failed: {e}");
                     std::process::exit(1);
                 }
-                match sio_dev.read_bank_reg(8, 0x00) {
-                    Ok(v) => emit(&format!(
-                        "superio led {} ok, reg0=0x{v:02x} (bit3 {}={}, bit4 {}={})\n",
-                        if on { "on" } else { "off" },
-                        if v & 0x08 != 0 { "set" } else { "clear" },
-                        if v & 0x08 != 0 { "output" } else { "muted" },
-                        if v & 0x10 != 0 { "set" } else { "clear" },
-                        if v & 0x10 != 0 { "firmware" } else { "software ctl" }
-                    )),
-                    Err(e) => {
-                        eprintln!("led {} applied but read-back failed: {e}", if on { "on" } else { "off" });
+                match (sio_dev.read_bank_reg(8, 0x00), sio_dev.read_color()) {
+                    (Ok(v), Ok((vr, vg, vb))) => {
+                        if (vr, vg, vb) != (0, 0, 0) {
+                            eprintln!("led off incomplete: colors not zeroed (want 0,0,0 got {vr},{vg},{vb}), reg0=0x{v:02x}");
+                            std::process::exit(1);
+                        }
+                        if (v & 0x80) != 0 || (v & 0x03) != 0 {
+                            eprintln!("led off incomplete: mode/engine bits not parked (want engine=0 mode=0 got reg0=0x{v:02x})");
+                            std::process::exit(1);
+                        }
+                        emit(&format!(
+                            "superio led off ok, reg0=0x{v:02x} rgb=({vr},{vg},{vb}) verify_colors_zeroed=true{}\n",
+                            if stashed { ", color+mode stashed for led on" } else { "" }
+                        ));
+                    }
+                    _ => {
+                        eprintln!("led off applied but read-back failed");
                         std::process::exit(1);
                     }
                 }
@@ -601,6 +645,75 @@ fn parse_u8(text: &str, flag: &str) -> u8 {
 /// Space-separated lowercase hex of a byte slice (for --dry-run output).
 fn hex(data: &[u8]) -> String {
     data.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+/// Stash for `led off` → `led on` color+mode restore. Cache file written by
+/// the root CLI; path overridable with `MSI_GC_STATE`.
+fn led_state_path() -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("MSI_GC_STATE") {
+        if !p.is_empty() {
+            return Some(std::path::PathBuf::from(p));
+        }
+    }
+    let base = std::env::var("XDG_CACHE_HOME").ok().filter(|v| !v.is_empty())
+        .or_else(|| std::env::var("HOME").ok().map(|h| format!("{h}/.cache")))?;
+    Some(std::path::PathBuf::from(base).join("msi-gc/led-state"))
+}
+
+/// Save color+mode before `led off`. Best-effort: a failure only downgrades
+/// a later `led on` to a closed failure. Never clobbers a good stash with
+/// black: a redundant `led off` when already `(0,0,0)` keeps the previous
+/// restore color.
+fn led_state_save(sio: &mut sio::Sio) -> bool {
+    let Some(path) = led_state_path() else { return false };
+    let (Ok((r, g, b)), Ok(reg0)) = (sio.read_color(), sio.read_bank_reg(8, 0x00)) else {
+        return false;
+    };
+    if (r, g, b) == (0, 0, 0) {
+        return std::fs::read(&path).is_ok();
+    }
+    let mode = reg0 & 0x03;
+    if mode > 2 {
+        return false;
+    }
+    let Some(dir) = path.parent() else { return false };
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    std::fs::write(&path, format!("rgb={r:02x}{g:02x}{b:02x}\nmode={mode}\n")).is_ok()
+}
+
+/// Load the stashed color+mode for `led on`.
+fn led_state_load() -> Option<((u8, u8, u8), u8)> {
+    let text = std::fs::read_to_string(led_state_path()?).ok()?;
+    parse_led_state_text(&text)
+}
+
+/// Parse the `led-state` file format. Invalid or out-of-range values drop
+/// the whole stash (caller falls back to the bit-3 path).
+fn parse_led_state_text(text: &str) -> Option<((u8, u8, u8), u8)> {
+    let mut rgb = None;
+    let mut mode = None;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("rgb=") {
+            if v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit()) {
+                let byte = |i: usize| u8::from_str_radix(&v[i..i + 2], 16).unwrap_or(0);
+                rgb = Some((byte(0), byte(2), byte(4)));
+            }
+        } else if let Some(v) = line.strip_prefix("mode=") {
+            mode = v.parse::<u8>().ok().filter(|m| *m <= 2);
+        }
+    }
+    rgb.zip(mode)
+}
+
+#[test]
+fn led_state_parse_roundtrip() {
+    assert_eq!(parse_led_state_text("rgb=ff0000\nmode=2\n"), Some(((255, 0, 0), 2)));
+    assert_eq!(parse_led_state_text("rgb=00ff00\nmode=0\n"), Some(((0, 255, 0), 0)));
+    assert_eq!(parse_led_state_text("garbage"), None);
+    assert_eq!(parse_led_state_text("rgb=zzzzzz\nmode=0\n"), None);
+    assert_eq!(parse_led_state_text("rgb=00ff00\nmode=9\n"), None, "mode>2 drops the stash");
 }
 
 /// Fan curve apply path. Safety order: curve validation first (pure), then

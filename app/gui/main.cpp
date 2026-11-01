@@ -209,15 +209,36 @@ private slots:
     }
     void toggleRgb(bool on) {
         msigcLog("toggleRgb", on ? "clicked ON" : "clicked OFF");
-        const QString out = msigcRunSudoCli({QStringLiteral("led"), on ? QStringLiteral("on") : QStringLiteral("off"),
-                                        QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")}, this);
-        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        QString out;
+        const bool superio = (m_bus->currentText() == QStringLiteral("superio"));
+        if (on) {
+            // Vendor "on" is a restore: re-apply the color+mode the panel
+            // shows (the engine parks on off; bit 3 alone is not the gate).
+            const QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
+            out = applyNow(c, m_mode->currentData().toInt(), /*force=*/true);
+        } else if (superio) {
+            out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("off"),
+                                   QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")}, this);
+        } else {
+            // HID boards have no `led off`: black via the same bus/mode path
+            // as `applyNow` so on/off stay on one backend — but without
+            // touching the panel spinboxes/persist, so ON restores the color.
+            QStringList a = {QStringLiteral("led"), QStringLiteral("set"),
+                             QStringLiteral("--bus=hid"),
+                             QStringLiteral("--rgb=000000"),
+                             QStringLiteral("--allow-writes")};
+            out = msigcRunSudoCli(a, this);
+        }
+        const bool ok = out.startsWith(QStringLiteral("superio led"))
+            || out.startsWith(QStringLiteral("led report sent"));
         if (ok) {
             updateToggleStyle(m_rgbToggle, on);
-            setStatus(tr("RGB lights %1").arg(on ? tr("on") : tr("off")), false);
+            setStatus(on ? tr("RGB lights on") : tr("RGB lights off"), false);
         } else {
-            updateToggleStyle(m_rgbToggle, !on); // revert: command failed, keep old state
-            QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
+            updateToggleStyle(m_rgbToggle, !on); // revert: command failed
+            if (out != QStringLiteral("(no change)")) {
+                QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
+            }
             setStatus(out, true);
         }
         m_view->setPlainText(out);
@@ -288,8 +309,9 @@ private:
     }
     /// Single entry point for every live color change: updates spinboxes,
     /// swatch, and sends `msi-gc led set` (auto-applied, no manual Apply).
-    void applyNow(const QColor &c, int mode) {
-        msigcLog("applyNow", QStringLiteral("%1 mode=%2").arg(c.name(), QString::number(mode)));
+    QString applyNow(const QColor &c, int mode, bool force = false) {
+        msigcLog("applyNow", QStringLiteral("%1 mode=%2 force=%3")
+                                 .arg(c.name(), QString::number(mode), force ? QStringLiteral("1") : QStringLiteral("0")));
         bool blocked[3];
         for (int i = 0; i < 3; ++i) {
             blocked[i] = m_rgb[i]->blockSignals(true);
@@ -297,7 +319,7 @@ private:
             m_rgb[i]->blockSignals(blocked[i]);
         }
         const QString key = QStringLiteral("%1|%2").arg(rgbHex()).arg(mode);
-        if (key == m_lastAppliedKey) return;
+        if (!force && key == m_lastAppliedKey) return QStringLiteral("(no change)");
         m_lastAppliedKey = key;
         updateSwatch();
         QStringList a = {QStringLiteral("led"), QStringLiteral("set"),
@@ -308,14 +330,19 @@ private:
         }
         a += QStringLiteral("--allow-writes");
         const QString out = msigcRunSudoCli(a, this);
-        const bool ok = out.startsWith(QStringLiteral("superio led"));
+        const bool ok = out.startsWith(QStringLiteral("superio led"))
+            || out.startsWith(QStringLiteral("led report sent"));
         m_view->setPlainText(out);
+        // Persist for restore-on-startup and the tray widget (shared file).
+        // Only verified writes update the restore state.
         if (ok) {
+            msigcSetLedLast(u'#' + rgbHex(), mode);
             setStatus(tr("Color applied"), false);
         } else {
             QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
             setStatus(out, true);
         }
+        return out;
     }
     void loadFavorites() {
         QSettings s;
@@ -610,14 +637,16 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    // Opt-in: replay the last verified LED state from Settings.
-    if (store.value(QStringLiteral("start/applyLed"), false).toBool()
-        && store.contains(QStringLiteral("led/lastRgb"))) {
-        msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("set"),
-                    QStringLiteral("--bus=superio"),
-                    QStringLiteral("--rgb=") + store.value(QStringLiteral("led/lastRgb")).toString(),
-                    QStringLiteral("--mode=") + store.value(QStringLiteral("led/lastMode"), 0).toString(),
-                    QStringLiteral("--allow-writes")});
+    // Opt-in: replay the last verified LED state from shared Settings.
+    if (store.value(QStringLiteral("start/applyLed"), false).toBool()) {
+        const QString lastRgb = msigcLedLastRgb(QString());
+        if (!lastRgb.isEmpty()) {
+            msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("set"),
+                        QStringLiteral("--bus=superio"),
+                        QStringLiteral("--rgb=") + lastRgb,
+                        QStringLiteral("--mode=") + QString::number(msigcLedLastMode(0)),
+                        QStringLiteral("--allow-writes")});
+        }
     }
 
     // Exit automation (each opt-in via Settings).
