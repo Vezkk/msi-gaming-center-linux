@@ -6,10 +6,14 @@
 // Log style: every tab's CLI output area is HIDDEN unless the user enables
 // "Enable logs" in the Settings tab; then the log appears under the buttons.
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
 #include <QColor>
 #include <QColorDialog>
+#include <QEnterEvent>
+#include <QFocusEvent>
+#include <QFontMetrics>
 #include <QComboBox>
 #include <QDebug>
 #include <QDialog>
@@ -19,11 +23,14 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPoint>
@@ -35,6 +42,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <cmath>
 #include <cstdlib>
 #include <unistd.h>
 
@@ -47,6 +55,108 @@ static void setSetting(const QString &key, const QVariant &value) {
 
 class SettingsTab;
 
+/// KDE Desktop-style sliding switch (same look as the circled "Enter UEFI
+/// firmware settings" toggle in System Settings): 2:1 indicator, track with
+/// height/6 margins, semi-transparent highlight overlay when on, Button-themed
+/// handle. Geometry and colors mirror
+/// org/kde/desktop/private/SwitchIndicator.qml so it tracks the palette
+/// (dark/light) instead of using a fixed green.
+class ToggleSwitch : public QAbstractButton {
+    Q_OBJECT
+public:
+    explicit ToggleSwitch(QWidget *parent = nullptr) : QAbstractButton(parent) {
+        setCheckable(true);
+        setChecked(false);
+        setFixedSize(40, 20);
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::StrongFocus);
+        setMouseTracking(true);
+    }
+    QSize sizeHint() const override { return QSize(40, 20); }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const bool on = isChecked();
+        if (!isEnabled()) {
+            p.setOpacity(0.6);
+        }
+        const QPalette &pal = palette();
+        const QColor bg = pal.button().color(); // Kirigami Button background
+        const QColor fg = pal.buttonText().color(); // Kirigami Button text
+        const QColor hl = pal.highlight().color(); // Kirigami highlight
+        const bool hover = underMouse() || hasFocus();
+
+        auto blend = [](const QColor &a, const QColor &b, qreal t) {
+            return QColor::fromRgbF(a.redF() * (1.0 - t) + b.redF() * t,
+                                    a.greenF() * (1.0 - t) + b.greenF() * t,
+                                    a.blueF() * (1.0 - t) + b.blueF() * t,
+                                    1.0);
+        };
+
+        // Track: full width, top/bottom margins of height/6 (like QML inactive).
+        const qreal margin = std::floor(height() / 6.0);
+        const QRectF trackRect(0.0, margin, width(), height() - 2.0 * margin);
+        const qreal radius = trackRect.height() / 2.0;
+        // QML: tint(text, alpha(bg, 0.9)) ~= 90% bg + 10% text.
+        const QColor trackBase = blend(bg, fg, 0.1);
+        // QML off border: interpolation(bg, text, frameContrast ~0.3); on: highlight.
+        const QColor trackBorder = on ? hl : blend(bg, fg, 0.3);
+
+        p.setPen(QPen(trackBorder, 1.0));
+        p.setBrush(trackBase);
+        p.drawRoundedRect(trackRect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+
+        // Handle geometry: diameter = full height, sliding edge to edge.
+        const qreal knobD = height();
+        const qreal knobX = on ? (width() - knobD) : 0.0;
+        const qreal handleRight = knobX + knobD;
+
+        // Active overlay: highlight at 50% from track left to handle right.
+        if (on) {
+            QColor active = hl;
+            active.setAlphaF(0.5);
+            p.setPen(Qt::NoPen);
+            p.setBrush(active);
+            const QRectF overlay(trackRect.left(), trackRect.top(),
+                                 handleRight - trackRect.left(), trackRect.height());
+            p.drawRoundedRect(overlay, radius, radius);
+            // Re-stroke the border on top so the highlight edge stays crisp.
+            p.setPen(QPen(trackBorder, 1.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(trackRect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+        }
+
+        // Handle: Button background, grey border (highlight-tinted on hover/focus).
+        const QColor handleBg = bg;
+        const QColor handleBorder = hover ? hl : blend(bg, fg, 0.3);
+        p.setPen(QPen(handleBorder, 1.0));
+        p.setBrush(handleBg);
+        p.drawEllipse(QRectF(knobX + 0.5, 0.5, knobD - 1.0, knobD - 1.0));
+    }
+    void checkStateSet() override {
+        QAbstractButton::checkStateSet();
+        update();
+    }
+    void enterEvent(QEnterEvent *e) override {
+        QAbstractButton::enterEvent(e);
+        update();
+    }
+    void leaveEvent(QEvent *e) override {
+        QAbstractButton::leaveEvent(e);
+        update();
+    }
+    void focusInEvent(QFocusEvent *e) override {
+        QAbstractButton::focusInEvent(e);
+        update();
+    }
+    void focusOutEvent(QFocusEvent *e) override {
+        QAbstractButton::focusOutEvent(e);
+        update();
+    }
+};
+
 /// LED control panel: power toggles, live color indicator, quick colors and
 /// favorites. Every change applies automatically in real time — there is no
 /// manual Apply button. The log view stays hidden until Settings -> Enable
@@ -58,22 +168,46 @@ public:
         auto *layout = new QVBoxLayout(this);
         layout->setSpacing(8);
 
-        // ---- Power toggles ----
-        auto *powerRow = new QHBoxLayout();
-        m_rgbToggle = new QPushButton(tr("RGB Lights — OFF"), this);
-        m_rgbToggle->setCheckable(true);
-        m_rgbToggle->setChecked(false);
-        m_rgbToggle->setMinimumHeight(34);
-        m_hddToggle = new QPushButton(tr("HDD Activity — OFF"), this);
-        m_hddToggle->setCheckable(true);
-        m_hddToggle->setChecked(false);
-        m_hddToggle->setMinimumHeight(34);
-        updateToggleStyle(m_rgbToggle, false);
-        updateToggleStyle(m_hddToggle, false);
-        powerRow->addWidget(m_rgbToggle);
-        powerRow->addWidget(m_hddToggle);
-        powerRow->addStretch();
-        layout->addLayout(powerRow);
+        // ---- Power toggles (Firmware-style switches) ----
+        auto *lightsGroup = new QGroupBox(tr("Lights"), this);
+        auto *lightsLayout = new QVBoxLayout(lightsGroup);
+        auto *rgbPowerRow = new QHBoxLayout();
+        auto *rgbLabel = new QLabel(tr("&RGB Lights:"), this);
+        rgbPowerRow->addWidget(rgbLabel);
+        m_rgbToggle = new ToggleSwitch(this);
+        m_rgbToggle->setText(tr("RGB Lights"));
+        m_rgbToggle->setAccessibleName(tr("RGB Lights"));
+        m_rgbToggle->setToolTip(tr("Turn RGB lights on/off"));
+        rgbLabel->setBuddy(m_rgbToggle);
+        rgbPowerRow->addWidget(m_rgbToggle);
+        m_rgbState = new QLabel(tr("Off"), this);
+        rgbPowerRow->addWidget(m_rgbState);
+        rgbPowerRow->addStretch();
+        lightsLayout->addLayout(rgbPowerRow);
+        auto *hddPowerRow = new QHBoxLayout();
+        auto *hddLabel = new QLabel(tr("&HDD Activity:"), this);
+        hddPowerRow->addWidget(hddLabel);
+        m_hddToggle = new ToggleSwitch(this);
+        m_hddToggle->setText(tr("HDD Activity"));
+        m_hddToggle->setAccessibleName(tr("HDD Activity"));
+        m_hddToggle->setToolTip(tr("Turn HDD activity LED on/off"));
+        hddLabel->setBuddy(m_hddToggle);
+        hddPowerRow->addWidget(m_hddToggle);
+        m_hddState = new QLabel(tr("Off"), this);
+        hddPowerRow->addWidget(m_hddState);
+        hddPowerRow->addStretch();
+        lightsLayout->addLayout(hddPowerRow);
+        // Fix state-label width to the wider of On/Off so toggling never
+        // reflows the row (translations included).
+        {
+            const QFontMetrics fm(m_rgbState->font());
+            const int w = qMax(fm.horizontalAdvance(tr("On")), fm.horizontalAdvance(tr("Off"))) + 8;
+            m_rgbState->setFixedWidth(w);
+            m_hddState->setFixedWidth(w);
+        }
+        layout->addWidget(lightsGroup);
+        updateToggleStyle(m_rgbToggle, m_rgbState, false);
+        updateToggleStyle(m_hddToggle, m_hddState, false);
 
         // ---- Active color indicator ----
         auto *activeRow = new QHBoxLayout();
@@ -174,8 +308,8 @@ public:
 
         connect(m_refreshBtn, &QPushButton::clicked, this, &LedTab::refresh);
         connect(pickBtn, &QPushButton::clicked, this, &LedTab::pickColor);
-        connect(m_rgbToggle, &QPushButton::toggled, this, &LedTab::toggleRgb);
-        connect(m_hddToggle, &QPushButton::toggled, this, &LedTab::toggleHdd);
+        connect(m_rgbToggle, &QAbstractButton::toggled, this, &LedTab::toggleRgb);
+        connect(m_hddToggle, &QAbstractButton::toggled, this, &LedTab::toggleHdd);
         connect(m_mode, &QComboBox::currentIndexChanged, this, &LedTab::colorChanged);
 
         m_applyTimer.setSingleShot(true);
@@ -232,10 +366,10 @@ private slots:
         const bool ok = out.startsWith(QStringLiteral("superio led"))
             || out.startsWith(QStringLiteral("led report sent"));
         if (ok) {
-            updateToggleStyle(m_rgbToggle, on);
+            updateToggleStyle(m_rgbToggle, m_rgbState, on);
             setStatus(on ? tr("RGB lights on") : tr("RGB lights off"), false);
         } else {
-            updateToggleStyle(m_rgbToggle, !on); // revert: command failed
+            revertToggle(m_rgbToggle, m_rgbState, on); // revert: command failed
             if (out != QStringLiteral("(no change)")) {
                 QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
             }
@@ -250,10 +384,10 @@ private slots:
                                         QStringLiteral("--allow-writes")}, this);
         const bool ok = out.startsWith(QStringLiteral("hdd led"));
         if (ok) {
-            updateToggleStyle(m_hddToggle, on);
+            updateToggleStyle(m_hddToggle, m_hddState, on);
             setStatus(tr("HDD activity %1").arg(on ? tr("on") : tr("off")), false);
         } else {
-            updateToggleStyle(m_hddToggle, !on);
+            revertToggle(m_hddToggle, m_hddState, on);
             QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
             setStatus(out, true);
         }
@@ -285,6 +419,126 @@ private slots:
         refreshFavorites();
         saveFavorites();
     }
+public:
+    static void updateToggleStyle(ToggleSwitch *sw, QLabel *state, bool on) {
+        Q_ASSERT(sw && state);
+        if (!sw || !state) {
+            return;
+        }
+        const bool blocked = sw->blockSignals(true);
+        sw->setChecked(on);
+        sw->blockSignals(blocked);
+        sw->update();
+        state->setText(on ? QCoreApplication::translate("LedTab", "On")
+                          : QCoreApplication::translate("LedTab", "Off"));
+    }
+    static void revertToggle(ToggleSwitch *sw, QLabel *state, bool attemptedOn) {
+        Q_ASSERT(sw && state);
+        if (!sw || !state) {
+            return;
+        }
+        // Attempt failed: move the switch back without re-emitting toggled.
+        updateToggleStyle(sw, state, !attemptedOn);
+    }
+    /// Offscreen regression test for the revert contract and the switch
+    /// geometry/paint. Run headless with:
+    ///   QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+    /// Returns 0 on success.
+    static int runToggleSelfTest() {
+        const QString onText = QCoreApplication::translate("LedTab", "On");
+        const QString offText = QCoreApplication::translate("LedTab", "Off");
+        auto renderSwitch = [](bool checked, bool enabled) {
+            ToggleSwitch sw;
+            sw.setChecked(checked);
+            sw.setEnabled(enabled);
+            sw.resize(sw.sizeHint());
+            sw.show();
+            QImage img(sw.size(), QImage::Format_ARGB32);
+            img.fill(Qt::transparent);
+            sw.render(&img);
+            return img;
+        };
+        auto imagesDiffer = [](const QImage &a, const QImage &b) {
+            if (a.size() != b.size()) {
+                return true;
+            }
+            int diff = 0;
+            for (int y = 0; y < a.height(); ++y) {
+                const auto *la = reinterpret_cast<const QRgb *>(a.constScanLine(y));
+                const auto *lb = reinterpret_cast<const QRgb *>(b.constScanLine(y));
+                for (int x = 0; x < a.width(); ++x) {
+                    if (la[x] != lb[x] && ++diff > 10) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        // Geometry: 2:1 indicator, handle diameter == height, track margins
+        // height/6 (mirrors org/kde/desktop/private/SwitchIndicator.qml).
+        {
+            ToggleSwitch sw;
+            if (sw.sizeHint() != QSize(40, 20) || sw.size() != QSize(40, 20)) {
+                qWarning() << "selftest: ToggleSwitch geometry changed";
+                return 1;
+            }
+        }
+        // Paint: on/off/disabled must render distinctly offscreen.
+        if (!imagesDiffer(renderSwitch(false, true), renderSwitch(true, true))
+            || !imagesDiffer(renderSwitch(false, true), renderSwitch(false, false))) {
+            qWarning() << "selftest: ToggleSwitch paint indistinguishable across states";
+            return 1;
+        }
+        // Revert contract, ON-attempt direction: user false->true emits once,
+        // failed write must restore true->false silently with label Off.
+        {
+            ToggleSwitch sw;
+            QLabel state;
+            int toggledCount = 0;
+            QObject::connect(&sw, &QAbstractButton::toggled, &sw,
+                             [&toggledCount](bool) { ++toggledCount; });
+            updateToggleStyle(&sw, &state, false);
+            if (toggledCount != 0 || sw.isChecked() || state.text() != offText) {
+                qWarning() << "selftest: updateToggleStyle(off) failed";
+                return 1;
+            }
+            sw.setChecked(true); // simulated user click
+            if (toggledCount != 1 || !sw.isChecked()) {
+                qWarning() << "selftest: expected one user toggled(true)";
+                return 1;
+            }
+            revertToggle(&sw, &state, true);
+            if (toggledCount != 1 || sw.isChecked() || state.text() != offText) {
+                qWarning() << "selftest: revertToggle(true) re-emitted or out of sync";
+                return 1;
+            }
+        }
+        // Mirror direction: user true->false emits once, failed write must
+        // restore false->true silently with label On.
+        {
+            ToggleSwitch sw;
+            QLabel state;
+            int toggledCount = 0;
+            QObject::connect(&sw, &QAbstractButton::toggled, &sw,
+                             [&toggledCount](bool) { ++toggledCount; });
+            updateToggleStyle(&sw, &state, true);
+            if (toggledCount != 0 || !sw.isChecked() || state.text() != onText) {
+                qWarning() << "selftest: updateToggleStyle(on) failed";
+                return 1;
+            }
+            sw.setChecked(false); // simulated user click
+            if (toggledCount != 1 || sw.isChecked()) {
+                qWarning() << "selftest: expected one user toggled(false)";
+                return 1;
+            }
+            revertToggle(&sw, &state, false);
+            if (toggledCount != 1 || !sw.isChecked() || state.text() != onText) {
+                qWarning() << "selftest: revertToggle(false) re-emitted or out of sync";
+                return 1;
+            }
+        }
+        return 0;
+    }
 private:
     static QPushButton *makeColorButton(const QString &text, const QColor &c) {
         auto *btn = new QPushButton(text);
@@ -295,17 +549,6 @@ private:
         btn->setFixedSize(92, 46);
         btn->setToolTip(QStringLiteral("%1 (%2,%3,%4)").arg(text).arg(c.red()).arg(c.green()).arg(c.blue()));
         return btn;
-    }
-    void updateToggleStyle(QPushButton *b, bool on) {
-        if (on) {
-            b->setStyleSheet(QStringLiteral("QPushButton { background: #4caf50; color: white; font-weight: bold; "
-                                            "border-radius: 6px; padding: 6px; }"));
-            b->setText(b == m_rgbToggle ? tr("RGB Lights — ON") : tr("HDD Activity — ON"));
-        } else {
-            b->setStyleSheet(QStringLiteral("QPushButton { background: #757575; color: white; font-weight: bold; "
-                                            "border-radius: 6px; padding: 6px; }"));
-            b->setText(b == m_rgbToggle ? tr("RGB Lights — OFF") : tr("HDD Activity — OFF"));
-        }
     }
     /// Single entry point for every live color change: updates spinboxes,
     /// swatch, and sends `msi-gc led set` (auto-applied, no manual Apply).
@@ -439,8 +682,10 @@ private:
     QLabel *m_swatch = nullptr;
     QLabel *m_hexLabel = nullptr;
     QLabel *m_statusLabel = nullptr;
-    QPushButton *m_rgbToggle = nullptr;
-    QPushButton *m_hddToggle = nullptr;
+    ToggleSwitch *m_rgbToggle = nullptr;
+    ToggleSwitch *m_hddToggle = nullptr;
+    QLabel *m_rgbState = nullptr;
+    QLabel *m_hddState = nullptr;
     QPushButton *m_refreshBtn = nullptr;
     QPushButton *m_favBtns[10] = {nullptr};
     QGridLayout *m_favGrid = nullptr;
@@ -607,6 +852,13 @@ int main(int argc, char **argv) {
 
     const QStringList args = app.arguments();
     const bool smoke = args.contains(QStringLiteral("--smoke"));
+    const bool selftest = args.contains(QStringLiteral("--selftest"));
+
+    if (selftest) {
+        // Widget-level regression test, no hardware/CLI touched.
+        // Run headless: QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+        return LedTab::runToggleSelfTest();
+    }
 
     QMainWindow window;
     window.setWindowTitle("MSI Gaming Center (Linux) — v1");
