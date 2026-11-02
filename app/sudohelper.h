@@ -177,6 +177,17 @@ static QString msigcPolicyCliPath() {
     return canon.isEmpty() ? packaged : canon;
 }
 
+/// Actual binary used for `sudo -n` invocations: packaged path when
+/// installed, otherwise the dev binary (`$MSI_GC_BIN` or `PATH`). The
+/// sudoers rule always targets `msigcPolicyCliPath()`; the dev fallback
+/// simply runs under timestamp auth until the package is installed.
+static QString msigcSudoCliPath() {
+    if (QFileInfo(QStringLiteral("/usr/bin/msi-gc")).isExecutable()) {
+        return msigcPolicyCliPath();
+    }
+    return msigcCliPath();
+}
+
 /// Real login user for sudoers policy. Never `$USER`/`$LOGNAME` (env
 /// injection: `USER=$'a\nb ALL=(root) NOPASSWD: ALL'` would inject sudoers
 /// lines that still pass `visudo -cf`). Uses `getpwuid(getuid())` and
@@ -310,10 +321,11 @@ static bool msigcAuthenticateSudo(QWidget *parent = nullptr) {
     // Auth check first: `sudo -n true` proves a fresh timestamp without
     // depending on the backend binary being installed. A per-binary NOPASSWD
     // rule (`/etc/sudoers.d/msi-gc` + `10-msi-gc-user`) does not cover `true`,
-    // so also probe the exact write shape (`sudo -n /usr/bin/msi-gc led
-    // list`, a harmless enumeration). Either success means elevated calls
-    // will go through without a prompt. Probes use the fixed policy path,
-    // never `$MSI_GC_BIN`, so policy and invocation always agree.
+    // so also probe the exact write shape (`sudo -n <cli> led list`, a
+    // harmless enumeration). Either success means elevated calls will go
+    // through without a prompt. The probe uses the same binary the run path
+    // will invoke (packaged when installed, dev fallback otherwise); the
+    // sudoers rule itself is always the fixed policy path.
     {
         QProcess probe;
         probe.start(QStringLiteral("sudo"), QStringList{QStringLiteral("-n"), QStringLiteral("true")});
@@ -324,7 +336,7 @@ static bool msigcAuthenticateSudo(QWidget *parent = nullptr) {
     {
         QProcess probe;
         probe.start(QStringLiteral("sudo"),
-                    QStringList{QStringLiteral("-n"), msigcPolicyCliPath(), QStringLiteral("led"), QStringLiteral("list")});
+                    QStringList{QStringLiteral("-n"), msigcSudoCliPath(), QStringLiteral("led"), QStringLiteral("list")});
         if (probe.waitForFinished(3000) && probe.exitCode() == 0) {
             return true; // NOPASSWD rule for the backend binary
         }
@@ -382,12 +394,13 @@ static QString msigcRunSudoCliOnce(const QStringList &args, QWidget *parent) {
                 "Hardware writes (LED, HDD, fan) need root. Either:\n"
                 "  1. Install /etc/sudoers.d/msi-gc with NOPASSWD for %1, or\n"
                 "  2. Enter your sudo password when prompted.\n\n"
-                "Authentication was cancelled or failed.").arg(msigcPolicyCliPath()));
+                "Authentication was cancelled or failed.").arg(msigcSudoCliPath()));
         return QStringLiteral("error: sudo authentication required");
     }
-    // Privileged invocation uses the fixed policy path so the sudoers Cmnd
-    // always matches; `$MSI_GC_BIN` remains read-path only (msigcRunCli).
-    QStringList full = {QStringLiteral("-n"), msigcPolicyCliPath()};
+    // Privileged invocation prefers the fixed policy path so the sudoers
+    // Cmnd matches; in dev checkouts without /usr/bin/msi-gc it falls back
+    // to $MSI_GC_BIN/PATH under timestamp auth.
+    QStringList full = {QStringLiteral("-n"), msigcSudoCliPath()};
     full += args;
     msigcLog("run", QStringLiteral("sudo %1").arg(full.join(u' ')));
     QProcess p;
@@ -396,13 +409,20 @@ static QString msigcRunSudoCliOnce(const QStringList &args, QWidget *parent) {
         msigcLog("run", "sudo msi-gc timed out");
         return QStringLiteral("error: sudo msi-gc backend timed out");
     }
-    QString out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
-    msigcLog(QStringLiteral("run exit=%1").arg(p.exitCode()).toLocal8Bit().constData(),
-             out.isEmpty() ? QStringLiteral("(empty stdout) | ") + QString::fromLocal8Bit(p.readAllStandardError()).trimmed()
+    // Read each pipe once: a second readAll*() returns empty (buffer
+    // consumed), which previously masked stderr as "(no output)".
+    const int exitCode = p.exitCode();
+    const QString out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
+    const QString err = QString::fromLocal8Bit(p.readAllStandardError()).trimmed();
+    msigcLog(QStringLiteral("run exit=%1").arg(exitCode).toLocal8Bit().constData(),
+             out.isEmpty() ? QStringLiteral("(empty stdout) | %1").arg(err.isEmpty() ? QStringLiteral("(empty stderr)") : err)
                            : out);
     if (out.isEmpty()) {
-        QString err = QString::fromLocal8Bit(p.readAllStandardError()).trimmed();
-        return err.isEmpty() ? QStringLiteral("(no output)") : QStringLiteral("error: ") + err;
+        if (err.isEmpty()) {
+            return QStringLiteral("error: sudo %1 exited %2 with no output (backend missing or crashed?)")
+                .arg(full.join(u' ')).arg(exitCode);
+        }
+        return QStringLiteral("error: ") + err;
     }
     return out;
 }
