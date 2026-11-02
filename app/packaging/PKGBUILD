@@ -11,6 +11,16 @@ makedepends=('rust' 'cargo' 'qt6-tools')
 source=("git+https://github.com/kaan/msi-gaming-center-linux.git#tag=v${pkgver}")
 sha256sums=('SKIP')
 install=msi-gc.install
+backup=('etc/sudoers.d/msi-gc')
+
+check() {
+  cd "$srcdir/msi-gaming-center-linux/app"
+  if command -v visudo >/dev/null 2>&1; then
+    visudo -cf packaging/sudoers.msi-gc
+  else
+    echo "warning: visudo not found, skipping sudoers syntax check" >&2
+  fi
+}
 
 build() {
   cd "$srcdir/msi-gaming-center-linux/app"
@@ -18,10 +28,18 @@ build() {
   # Rust CLI backend (reads + gated writes)
   cargo build --release --locked
 
-  # Qt6 GUI shell
-  cd gui
-  qmake6 msi-gc-gui.pro
+  # Qt6 GUI shell (shadow build -> gui/build/msi-gc-gui)
+  mkdir -p gui/build
+  cd gui/build
+  qmake6 ../msi-gc-gui.pro
   make
+  cd ../..
+
+  # Qt6 tray widget (in-source -> tray/msi-gc-tray)
+  cd tray
+  qmake6 msi-gc-tray.pro
+  make
+  cd ..
 }
 
 package() {
@@ -38,8 +56,17 @@ package() {
   # --- Udev rules (HID LED-bar boards; B908 uses Super-IO) ---
   install -Dm 0644 udev/90-msi-gc.rules -t "$pkgdir/usr/lib/udev/rules.d"
 
-  # --- Sudoers template (real user added by msi-gc.install post_install) ---
-  install -Dm 0644 packaging/sudoers.msi-gc -t "$pkgdir/usr/share/msi-gc"
+  # --- Sudoers drop-in (static group rule, tracked by pacman) ---
+  install -d -m 0750 "$pkgdir/etc/sudoers.d"
+  install -m 0440 packaging/sudoers.msi-gc "$pkgdir/etc/sudoers.d/msi-gc"
+  if command -v visudo >/dev/null 2>&1; then
+    visudo -cf "$pkgdir/etc/sudoers.d/msi-gc"
+  fi
+
+  # --- modules-load.d (fan sensor driver on boot) ---
+  install -d -m 0755 "$pkgdir/usr/lib/modules-load.d"
+  printf 'nct6775\n' > "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
+  chmod 0644 "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
 
   # --- Docs ---
   install -Dm 0644 ../ARCHITECTURE.md -t "$pkgdir/usr/share/doc/msi-gc"

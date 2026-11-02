@@ -703,11 +703,24 @@ mod tests {
         assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
         let ro_err = sio.led_off(WriteGate::read_only()).unwrap_err();
         assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
-        let root_err = sio.output_off(WriteGate::with_writes_allowed(true)).unwrap_err();
-        assert!(matches!(root_err, SioError::Safety(SafetyError::RequiresRoot)));
-        let root_err = sio.led_off(WriteGate::with_writes_allowed(true)).unwrap_err();
-        assert!(matches!(root_err, SioError::Safety(SafetyError::RequiresRoot)));
-        assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused led write must not touch IO");
+        // Opened gate: RequiresRoot for unprivileged users, Ok() when euid 0
+        // (test runs as root) or CAP_SYS_RAWIO file caps are present.
+        // Read-only refusals above must never touch IO; an allowed write
+        // under privilege may touch it by design.
+        let mut allowed = false;
+        match sio.output_off(WriteGate::with_writes_allowed(true)) {
+            Ok(()) => allowed = true,
+            Err(SioError::Safety(SafetyError::RequiresRoot)) => {}
+            Err(e) => panic!("unexpected error: {e:?}"),
+        }
+        match sio.led_off(WriteGate::with_writes_allowed(true)) {
+            Ok(()) => allowed = true,
+            Err(SioError::Safety(SafetyError::RequiresRoot)) => {}
+            Err(e) => panic!("unexpected error: {e:?}"),
+        }
+        if !allowed {
+            assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused led write must not touch IO");
+        }
         let _ = std::fs::remove_file(&path);
     }
 

@@ -54,11 +54,15 @@ impl WriteGate {
     }
 
     /// Check whether a named privileged operation may proceed.
+    ///
+    /// Permits writes when running as root (euid 0, covers `sudo` and
+    /// setuid-root) or with file capabilities granting `CAP_SYS_RAWIO`
+    /// (needed for `/dev/port` Super-IO access without a full root euid).
     pub fn check(&self, _op: &str) -> Result<(), SafetyError> {
         if !self.allow_writes {
             return Err(SafetyError::WritesDisabled);
         }
-        if !is_root() {
+        if !is_root() && !has_cap_sys_rawio() {
             return Err(SafetyError::RequiresRoot);
         }
         Ok(())
@@ -66,14 +70,53 @@ impl WriteGate {
 }
 
 /// euid 0 test without external crates (reads /proc/self/status).
+///
+/// The `Uid:` line is `Uid: ruid euid suid fsuid`, so the *third* field
+/// (index 2) is the effective UID. Checking index 1 (ruid) would miss
+/// setuid-root and `sudo` where ruid != 0 but euid == 0.
 fn is_root() -> bool {
+    effective_uid() == Some(0)
+}
+
+/// Effective UID from `/proc/self/status` (`Uid:` third field), if parseable.
+fn effective_uid() -> Option<u32> {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|text| {
-            text.lines().find(|l| l.starts_with("Uid:"))?.split_whitespace().nth(1)?.parse::<u32>().ok()
-        })
-        .map(|uid| uid == 0)
+        .and_then(|text| parse_effective_uid(&text))
+}
+
+/// Parse euid from `/proc/self/status` text. `Uid:` is
+/// `Uid: ruid euid suid fsuid` — index 2 is euid.
+fn parse_effective_uid(text: &str) -> Option<u32> {
+    text.lines()
+        .find(|l| l.starts_with("Uid:"))?
+        .split_whitespace()
+        .nth(2)?
+        .parse::<u32>()
+        .ok()
+}
+
+/// Linux `CAP_SYS_RAWIO` number (see `capability(7)`).
+const CAP_SYS_RAWIO: u32 = 17;
+
+/// True when the effective capability set includes `CAP_SYS_RAWIO`.
+///
+/// Reads the `CapEff:` hex mask from `/proc/self/status` so a binary with
+/// file capabilities (`setcap cap_sys_rawio+ep`) passes the gate without
+/// a root euid.
+fn has_cap_sys_rawio() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| parse_cap_eff(&text))
+        .map(|eff| eff & (1u64 << CAP_SYS_RAWIO) != 0)
         .unwrap_or(false)
+}
+
+/// Parse `CapEff:` hex mask from `/proc/self/status` text.
+fn parse_cap_eff(text: &str) -> Option<u64> {
+    let line = text.lines().find(|l| l.starts_with("CapEff:"))?;
+    let hex = line.split_whitespace().nth(1)?;
+    u64::from_str_radix(hex.trim_start_matches("0x"), 16).ok()
 }
 
 #[cfg(test)]
@@ -93,13 +136,47 @@ mod tests {
     fn opened_gate_still_requires_root_for_non_root_users() {
         let gate = WriteGate::with_writes_allowed(true);
         assert!(gate.writes_allowed());
-        // Test runner is normally non-root: expect RequiresRoot.
-        // If tests ever run as root, the op is allowed — accept either,
-        // but never WritesDisabled.
+        // Test runner is normally non-root without file caps: expect RequiresRoot.
+        // If tests run as root or with CAP_SYS_RAWIO (privileged container,
+        // setcap), the op is allowed — accept either, but never WritesDisabled.
         match gate.check("fan.apply") {
-            Ok(()) => assert!(is_root()),
-            Err(SafetyError::RequiresRoot) => assert!(!is_root()),
+            Ok(()) => assert!(is_root() || has_cap_sys_rawio()),
+            Err(SafetyError::RequiresRoot) => assert!(!is_root() && !has_cap_sys_rawio()),
             Err(SafetyError::WritesDisabled) => panic!("opened gate must not report WritesDisabled"),
         }
+    }
+
+    #[test]
+    fn parses_euid_not_ruid() {
+        // Uid: ruid euid suid fsuid — sudo/setuid gives ruid != 0, euid == 0.
+        let sudo_text = "Name:\tmsi-gc\nUid:\t1000\t0\t0\t0\nCapEff:\t0000000000000000\n";
+        assert_eq!(parse_effective_uid(sudo_text), Some(0));
+        let user_text = "Name:\tmsi-gc\nUid:\t1000\t1000\t1000\t1000\nCapEff:\t0000000000000000\n";
+        assert_eq!(parse_effective_uid(user_text), Some(1000));
+        // Regression: old nth(1) code returned ruid (1000) for the sudo case.
+        let ruid_would_be: u32 = sudo_text
+            .lines()
+            .find(|l| l.starts_with("Uid:"))
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(ruid_would_be, 1000);
+        assert_eq!(parse_effective_uid(sudo_text), Some(0));
+        assert_eq!(parse_effective_uid("no uid line\n"), None);
+    }
+
+    #[test]
+    fn parses_cap_eff_mask() {
+        // Bit 17 == CAP_SYS_RAWIO.
+        let with_rawio = "CapEff:\t0000000000020000\n";
+        assert_eq!(parse_cap_eff(with_rawio), Some(1u64 << 17));
+        assert!(parse_cap_eff(with_rawio).unwrap() & (1u64 << CAP_SYS_RAWIO) != 0);
+        let without = "CapEff:\t0000000000000000\n";
+        assert_eq!(parse_cap_eff(without), Some(0));
+        assert_eq!(parse_cap_eff("no caps line\n"), None);
+        assert_eq!(parse_cap_eff("CapEff:\tnot-hex\n"), None);
     }
 }

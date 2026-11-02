@@ -18,6 +18,9 @@
 #include <QStringList>
 #include <QtGlobal> // qWarning
 
+#include <pwd.h>
+#include <unistd.h>
+
 /// Trace the auth flow directly to a persistent file (survives reboots, unlike
 /// /tmp) AND to stderr, so a failed click can be diagnosed post-hoc
 /// regardless of Qt logging routing. Override path with MSI_GC_TRACE env var.
@@ -165,18 +168,152 @@ static QString msigcAskPassword() {
     return QString();
 }
 
+/// Fixed privileged backend path. Never derived from `$MSI_GC_BIN`: the
+/// sudoers `Cmnd` and every `sudo -n` invocation must agree on the packaged
+/// location, otherwise an env-controlled path would gain NOPASSWD root.
+static QString msigcPolicyCliPath() {
+    const QString packaged = QStringLiteral("/usr/bin/msi-gc");
+    const QString canon = QFileInfo(packaged).canonicalFilePath();
+    return canon.isEmpty() ? packaged : canon;
+}
+
+/// Real login user for sudoers policy. Never `$USER`/`$LOGNAME` (env
+/// injection: `USER=$'a\nb ALL=(root) NOPASSWD: ALL'` would inject sudoers
+/// lines that still pass `visudo -cf`). Uses `getpwuid(getuid())` and
+/// strict `^[a-z_][a-z0-9_-]{0,31}$` validation; empty on mismatch.
+static QString msigcCurrentUser() {
+    struct passwd *pw = ::getpwuid(::getuid());
+    if (pw == nullptr || pw->pw_name == nullptr || pw->pw_name[0] == '\0') {
+        return QString();
+    }
+    const QString u = QString::fromLocal8Bit(pw->pw_name).trimmed();
+    if (u.size() < 1 || u.size() > 32) {
+        return QString();
+    }
+    const QChar first = u.at(0);
+    const bool firstOk = (first >= u'a' && first <= u'z') || first == u'_';
+    if (!firstOk) {
+        return QString();
+    }
+    for (const QChar c : u) {
+        const bool ok = (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9')
+                        || c == u'_' || c == u'-';
+        if (!ok) {
+            return QString();
+        }
+    }
+    return u;
+}
+
+/// One-time permanent bootstrap: install `/etc/sudoers.d/10-msi-gc-user`
+/// (0440, `visudo -cf` validated) so future `sudo -n` calls succeed across
+/// reboots without another password prompt.
+///
+/// Writes to a temp file first, validates the temp, then atomically
+/// installs it — the packaged `/etc/sudoers.d/msi-gc` (`%wheel`/`%sudo`)
+/// is never deleted or overwritten, so a validation failure cannot DoS
+/// other users. Best-effort: callers fall back to timestamp auth on false.
+///
+/// Must be called with a fresh sudo timestamp (right after a successful
+/// `sudo -S -v`), so the writes below can use `sudo -n` and never mix the
+/// password and file content on the same stdin.
+static bool msigcInstallSudoersRule() {
+    const QString user = msigcCurrentUser();
+    if (user.isEmpty()) {
+        msigcLog("sudoers", "cannot determine current user (getpwuid/validation failed), refusing to write sudoers");
+        return false;
+    }
+    const QString policy = msigcPolicyCliPath();
+    const QString content = QStringLiteral(
+        "# MSI Gaming Center Linux — one-time sudo bootstrap (GUI).\n"
+        "# Allows passwordless `sudo -n /usr/bin/msi-gc` for hardware writes.\n"
+        "# Packaged group rule lives in /etc/sudoers.d/msi-gc; this per-user\n"
+        "# drop-in covers users not in wheel/sudo.\n"
+        "%1 ALL=(root) NOPASSWD: %2\n").arg(user, policy);
+    const QString tmp = QStringLiteral("/etc/sudoers.d/.msi-gc.tmp");
+    const QString dest = QStringLiteral("/etc/sudoers.d/10-msi-gc-user");
+
+    {
+        QProcess tee;
+        tee.start(QStringLiteral("sudo"),
+                  QStringList{QStringLiteral("-n"), QStringLiteral("tee"), tmp});
+        if (!tee.waitForStarted(3000)) {
+            msigcLog("sudoers", "sudo -n tee could not start (policy may only allow /usr/bin/msi-gc)");
+            return false;
+        }
+        tee.write(content.toUtf8());
+        tee.closeWriteChannel();
+        if (!tee.waitForFinished(5000) || tee.exitCode() != 0) {
+            msigcLog("sudoers", QStringLiteral("tee tmp failed (policy may disallow tee, keeping timestamp auth): %1").arg(QString::fromLocal8Bit(tee.readAllStandardError()).trimmed()));
+            return false;
+        }
+    }
+    {
+        QProcess chmod;
+        chmod.start(QStringLiteral("sudo"),
+                    QStringList{QStringLiteral("-n"), QStringLiteral("chmod"), QStringLiteral("0440"), tmp});
+        if (!chmod.waitForFinished(5000) || chmod.exitCode() != 0) {
+            msigcLog("sudoers", "chmod 0440 tmp failed");
+            QProcess rm;
+            rm.start(QStringLiteral("sudo"),
+                     QStringList{QStringLiteral("-n"), QStringLiteral("rm"), QStringLiteral("-f"), tmp});
+            rm.waitForFinished(5000);
+            return false;
+        }
+    }
+    {
+        QProcess visudo;
+        visudo.start(QStringLiteral("sudo"),
+                     QStringList{QStringLiteral("-n"), QStringLiteral("visudo"), QStringLiteral("-cf"), tmp});
+        if (!visudo.waitForFinished(5000) || visudo.exitCode() != 0) {
+            msigcLog("sudoers", QStringLiteral("visudo -cf tmp failed, leaving live rules untouched: %1").arg(QString::fromLocal8Bit(visudo.readAllStandardError()).trimmed()));
+            QProcess rm;
+            rm.start(QStringLiteral("sudo"),
+                     QStringList{QStringLiteral("-n"), QStringLiteral("rm"), QStringLiteral("-f"), tmp});
+            rm.waitForFinished(5000);
+            return false;
+        }
+    }
+    {
+        QProcess install;
+        install.start(QStringLiteral("sudo"),
+                      QStringList{QStringLiteral("-n"), QStringLiteral("install"), QStringLiteral("-m0440"), tmp, dest});
+        if (!install.waitForFinished(5000) || install.exitCode() != 0) {
+            msigcLog("sudoers", QStringLiteral("install drop-in failed: %1").arg(QString::fromLocal8Bit(install.readAllStandardError()).trimmed()));
+            QProcess rm;
+            rm.start(QStringLiteral("sudo"),
+                     QStringList{QStringLiteral("-n"), QStringLiteral("rm"), QStringLiteral("-f"), tmp});
+            rm.waitForFinished(5000);
+            return false;
+        }
+    }
+    {
+        // Best-effort tmp cleanup; live rules are already installed.
+        QProcess rm;
+        rm.start(QStringLiteral("sudo"),
+                 QStringList{QStringLiteral("-n"), QStringLiteral("rm"), QStringLiteral("-f"), tmp});
+        rm.waitForFinished(5000);
+    }
+    msigcLog("sudoers", QStringLiteral("installed %1 for %2 -> %3").arg(dest, user, policy));
+    return true;
+}
+
 /// Obtain sudo credentials. `sudo -n true` is the sole source of truth for
 /// whether sudo will let us through: its own timestamp cache expires after
-/// ~5 minutes idle, and a NOPASSWD sudoers rule makes the probe always
-/// succeed. When the probe fails, show a GUI password dialog and run
-/// `sudo -S -v` to refresh the timestamp.
+/// ~5 minutes idle, and a NOPASSWD sudoers rule makes the backend probe
+/// always succeed. When both probes fail, show a GUI password dialog, run
+/// `sudo -S -v` once to validate the password, then install a permanent
+/// per-user drop-in (`/etc/sudoers.d/10-msi-gc-user`) so future `sudo -n`
+/// calls succeed indefinitely across reboots.
 static bool msigcAuthenticateSudo(QWidget *parent = nullptr) {
     Q_UNUSED(parent);
     // Auth check first: `sudo -n true` proves a fresh timestamp without
     // depending on the backend binary being installed. A per-binary NOPASSWD
-    // rule (`/etc/sudoers.d/msi-gc`) does not cover `true`, so also probe the
-    // exact write shape (`sudo -n <cli> led list`, a harmless enumeration).
-    // Either success means elevated calls will go through without a prompt.
+    // rule (`/etc/sudoers.d/msi-gc` + `10-msi-gc-user`) does not cover `true`,
+    // so also probe the exact write shape (`sudo -n /usr/bin/msi-gc led
+    // list`, a harmless enumeration). Either success means elevated calls
+    // will go through without a prompt. Probes use the fixed policy path,
+    // never `$MSI_GC_BIN`, so policy and invocation always agree.
     {
         QProcess probe;
         probe.start(QStringLiteral("sudo"), QStringList{QStringLiteral("-n"), QStringLiteral("true")});
@@ -187,7 +324,7 @@ static bool msigcAuthenticateSudo(QWidget *parent = nullptr) {
     {
         QProcess probe;
         probe.start(QStringLiteral("sudo"),
-                    QStringList{QStringLiteral("-n"), msigcCliPath(), QStringLiteral("led"), QStringLiteral("list")});
+                    QStringList{QStringLiteral("-n"), msigcPolicyCliPath(), QStringLiteral("led"), QStringLiteral("list")});
         if (probe.waitForFinished(3000) && probe.exitCode() == 0) {
             return true; // NOPASSWD rule for the backend binary
         }
@@ -210,7 +347,16 @@ static bool msigcAuthenticateSudo(QWidget *parent = nullptr) {
     }
     msigcLog(QStringLiteral("sudo -S -v exit=%1").arg(verify.exitCode()).toLocal8Bit().constData(),
              QString::fromLocal8Bit(verify.readAllStandardError()).trimmed());
-    return verify.exitCode() == 0;
+    if (verify.exitCode() != 0) {
+        return false;
+    }
+    // Password is valid and the sudo timestamp is now fresh: bootstrap the
+    // permanent rule. Best-effort — even if the install fails, this session
+    // still works via the timestamp; the next launch will retry.
+    if (!msigcInstallSudoersRule()) {
+        msigcLog("sudoers", "bootstrap failed, falling back to timestamp auth");
+    }
+    return true;
 }
 
 /// Elevated write path. Authenticates (password dialog if needed), then runs
@@ -236,10 +382,12 @@ static QString msigcRunSudoCliOnce(const QStringList &args, QWidget *parent) {
                 "Hardware writes (LED, HDD, fan) need root. Either:\n"
                 "  1. Install /etc/sudoers.d/msi-gc with NOPASSWD for %1, or\n"
                 "  2. Enter your sudo password when prompted.\n\n"
-                "Authentication was cancelled or failed.").arg(msigcCliPath()));
+                "Authentication was cancelled or failed.").arg(msigcPolicyCliPath()));
         return QStringLiteral("error: sudo authentication required");
     }
-    QStringList full = {QStringLiteral("-n"), msigcCliPath()};
+    // Privileged invocation uses the fixed policy path so the sudoers Cmnd
+    // always matches; `$MSI_GC_BIN` remains read-path only (msigcRunCli).
+    QStringList full = {QStringLiteral("-n"), msigcPolicyCliPath()};
     full += args;
     msigcLog("run", QStringLiteral("sudo %1").arg(full.join(u' ')));
     QProcess p;
