@@ -398,7 +398,14 @@ private slots:
             }
             setStatus(tr("%1 effect enabled").arg(QString::fromLatin1(effectNames[mode])), false);
         } else {
-            if (mode != 0 && m_effectBtns[0]) {
+            if (mode == 0) {
+                // Static mode is the baseline and cannot be toggled off
+                const bool blocked = btn->blockSignals(true);
+                btn->setChecked(true);
+                btn->blockSignals(blocked);
+                return;
+            }
+            if (m_effectBtns[0]) {
                 const bool blocked = m_effectBtns[0]->blockSignals(true);
                 m_effectBtns[0]->setChecked(true);
                 m_effectBtns[0]->blockSignals(blocked);
@@ -448,7 +455,7 @@ private slots:
             setStatus(on ? tr("RGB lights on") : tr("RGB lights off"), false);
         } else {
             revertToggle(m_rgbToggle, m_rgbState, on); // revert: command failed
-            if (out != QStringLiteral("(no change)")) {
+            if (!on && out != QStringLiteral("(no change)")) {
                 QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
             }
             setStatus(out, true);
@@ -816,13 +823,13 @@ private:
         auto *colorBtn = new QPushButton(tr("Choose color"), &dlg);
         QColor chosen = m_favs[index].used ? m_favs[index].color : QColor(m_rgb[0]->value(), m_rgb[1]->value(),
                                                                           m_rgb[2]->value());
-        colorBtn->setStyleSheet(QStringLiteral("background-color: #%1").arg(chosen.name()));
+        colorBtn->setStyleSheet(QStringLiteral("background-color: %1").arg(chosen.name()));
         lay->addWidget(colorBtn);
         connect(colorBtn, &QPushButton::clicked, &dlg, [&] {
             QColor c = QColorDialog::getColor(chosen, &dlg, tr("Pick favorite color"));
             if (c.isValid()) {
                 chosen = c;
-                colorBtn->setStyleSheet(QStringLiteral("background-color: #%1").arg(c.name()));
+                colorBtn->setStyleSheet(QStringLiteral("background-color: %1").arg(c.name()));
             }
         });
         auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
@@ -999,8 +1006,8 @@ public:
         info->addRow(tr("Backend CLI:"), cliLabel);
         info->addRow(tr("Write gate:"),
                      new QLabel(tr("--allow-writes + root + MSI model match (docs/HARDWARE_RUNBOOK.md)"), infoGroup));
-        info->addRow(tr("Sudo rule:"),
-                     new QLabel(QStringLiteral("/etc/sudoers.d/msi-gc (NOPASSWD reads always; writes per rule)"), infoGroup));
+        info->addRow(tr("Authorization:"),
+                     new QLabel(QStringLiteral("Polkit (org.msi_gc.control-hardware / pkexec)"), infoGroup));
         info->addRow(tr("Fan snapshot:"),
                      new QLabel(tr("~/.cache/msi-gc/smartfan-ci1.bin (root's cache when run via sudo)"), infoGroup));
         layout->addWidget(infoGroup);

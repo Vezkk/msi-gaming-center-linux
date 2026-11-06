@@ -108,19 +108,21 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
 
 - The panel stays unprivileged (root Qt ignores your Plasma theme and
   renders light). Hardware buttons (LED Apply/on/off, HDD LED, Fan
-  Apply/Tach) call `sudo -n msi-gc …` internally, covered by the NOPASSWD
-  rule; without the rule they show the sudo error in-tab instead of hanging.
+  Apply/Tach) elevate via Polkit (`pkexec /usr/bin/msi-gc …`), authorized
+  promptlessly for active desktop sessions via `50-msi-gc.rules`; without the
+  rule they display an actionable authorization error directing to
+  `./scripts/setup-auth.sh`.
 - Dry-run/Preview buttons never elevate.
 - Command logs are hidden by default. Settings → **Enable logs** shows each
   tab's CLI output under its buttons (Monitor/Profiles keep their readout
   only while logs are on).
 - Settings tab:
-  - *Turn LEDs off when the app closes* → `sudo msi-gc led off` on quit.
-  - *Restore BIOS fan curves when the app closes* → `sudo msi-gc fan
+  - *Turn LEDs off when the app closes* → `pkexec msi-gc led off` on quit.
+  - *Restore BIOS fan curves when the app closes* → `pkexec msi-gc fan
     restore` on quit (uses the snapshot a previous root Fan Apply wrote).
   - *Re-apply last LED color/effect at launch* → replays the last verified
     Super-IO Apply at GUI start.
-  - Read-only block: backend CLI path, write-gate rule, sudoers rule, fan
+  - Read-only block: backend CLI path, write-gate rule, Polkit rule, fan
     snapshot path. State lives in `~/.config/msi-gc-linux/…​.ini`.
 
 ## Outstanding user action (not code)

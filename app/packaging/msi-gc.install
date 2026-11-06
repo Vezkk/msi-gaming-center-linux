@@ -1,15 +1,20 @@
 # msi-gc.install — post-install / post-upgrade / post-remove hooks
 #
-# /etc/sudoers.d/msi-gc is shipped directly by the package (static
-# %wheel/%sudo rule, mode 0440), so no per-user templating happens here.
-# These hooks only activate hardware access out of the box:
+# Hardware authorization is handled via Polkit policy and rules
+# (/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy and
+# /usr/share/polkit-1/rules.d/50-msi-gc.rules), allowing active local desktop
+# users to control hardware promptlessly.
+#
+# These hooks activate hardware access out of the box:
 #   * load the nct6775 fan-sensor driver now (modules-load.d covers boot)
 #   * reload udev rules
+#   * reload systemd daemon
 #   * update the desktop database
 
 post_install() {
   _load_sensors
   _reload_udev
+  _reload_systemd
   _update_desktop_db
   _print_instructions
 }
@@ -25,29 +30,30 @@ pre_upgrade() {
 post_upgrade() {
   _load_sensors
   _reload_udev
+  _reload_systemd
   _update_desktop_db
 }
 
 post_remove() {
   _reload_udev
+  _reload_systemd
   _update_desktop_db
 }
 
-# Legacy <=0.2.x created untracked /etc/sudoers.d/msi-gc via logname/SUDO_USER
-# templating. The file is now pacman-tracked (backup array). If an untracked
-# legacy file is present it would conflict ("exists in filesystem"); move it
-# aside so the tracked file installs cleanly. If pacman still complains,
-# reinstall with: pacman -S --overwrite '/etc/sudoers.d/msi-gc' msi-gc
 _migrate_legacy_sudoers() {
   local f=/etc/sudoers.d/msi-gc
-  [[ -f "$f" ]] || return 0
-  if command -v pacman >/dev/null 2>&1 && pacman -Qo "$f" >/dev/null 2>&1; then
-    return 0
+  if [[ -f "$f" ]]; then
+    rm -f "$f" 2>/dev/null || true
+    echo "==> msi-gc: removed legacy $f (now using Polkit authorization)"
   fi
-  local bak=/etc/sudoers.d/msi-gc.old
-  mv -f "$f" "$bak" 2>/dev/null || return 0
-  chmod 0440 "$bak" 2>/dev/null || true
-  echo "==> msi-gc: moved legacy untracked $f to $bak (now shipping tracked sudoers rule)"
+  local user_rule=/etc/sudoers.d/10-msi-gc-user
+  if [[ -f "$user_rule" ]]; then
+    rm -f "$user_rule" 2>/dev/null || true
+  fi
+  local old_bak=/etc/sudoers.d/msi-gc.old
+  if [[ -f "$old_bak" ]]; then
+    rm -f "$old_bak" 2>/dev/null || true
+  fi
 }
 
 _load_sensors() {
@@ -63,6 +69,12 @@ _reload_udev() {
   fi
 }
 
+_reload_systemd() {
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload 2>/dev/null || true
+  fi
+}
+
 _update_desktop_db() {
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database /usr/share/applications 2>/dev/null || true
@@ -74,12 +86,12 @@ _print_instructions() {
 
 ==> msi-gc installed.
     Launch:  msi-gc-gui   (app menu or terminal)
-    CLI:     msi-gc       (reads: no sudo; writes: sudo msi-gc ...)
+    CLI:     msi-gc       (reads: no elevation; writes: pkexec msi-gc ...)
 
-    The GUI never runs as root. Write buttons (LED / HDD / fan) are
-    elevated per-command via `sudo -n`, guarded by the backend WriteGate
-    (root + MSI model match). If a button does nothing, check that
-    /etc/sudoers.d/msi-gc exists and visudo validates it.
+    The GUI never runs as root. Hardware writes (LED, fan, HDD) are
+    authorized via Polkit (org.msi_gc.control-hardware). Active desktop
+    sessions in wheel/sudo/msi-gc execute writes seamlessly without password
+    prompts.
 
     Docs: /usr/share/doc/msi-gc/
 

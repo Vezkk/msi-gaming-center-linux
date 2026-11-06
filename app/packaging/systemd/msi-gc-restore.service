@@ -1,0 +1,13 @@
+[Unit]
+Description=MSI Gaming Center Hardware Profile Restoration
+After=systemd-modules-load.service
+Wants=systemd-modules-load.service
+ConditionPathExists=/root/.cache/msi-gc/smartfan-ci1.bin
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/msi-gc fan restore --allow-writes
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

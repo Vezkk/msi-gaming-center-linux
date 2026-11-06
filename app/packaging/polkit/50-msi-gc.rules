@@ -1,0 +1,19 @@
+// /usr/share/polkit-1/rules.d/50-msi-gc.rules
+// MSI Gaming Center Linux — Authorization Rule
+//
+// Grants promptless authorization to active desktop sessions for hardware controls.
+// Remote sessions (SSH/VNC) or background processes are not granted passwordless access.
+
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.msi_gc.control-hardware") {
+        // Enforce physical console presence and active seat
+        if (subject.local && subject.active) {
+            // Check membership in administrative or dedicated hardware groups
+            if (subject.isInGroup("wheel") || 
+                subject.isInGroup("sudo") || 
+                subject.isInGroup("msi-gc")) {
+                return polkit.Result.YES;
+            }
+        }
+    }
+});

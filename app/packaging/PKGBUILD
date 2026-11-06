@@ -6,19 +6,16 @@ pkgdesc="Native Linux control panel for MSI gaming PCs — LEDs, HDD activity LE
 arch=(x86_64)
 url="https://github.com/kaan/msi-gaming-center-linux"
 license=('MIT')
-depends=('qt6-base')
+depends=('qt6-base' 'polkit')
 makedepends=('rust' 'cargo' 'qt6-tools')
 source=("git+https://github.com/kaan/msi-gaming-center-linux.git#tag=v${pkgver}")
 sha256sums=('SKIP')
 install=msi-gc.install
-backup=('etc/sudoers.d/msi-gc')
 
 check() {
   cd "$srcdir/msi-gaming-center-linux/app"
-  if command -v visudo >/dev/null 2>&1; then
-    visudo -cf packaging/sudoers.msi-gc
-  else
-    echo "warning: visudo not found, skipping sudoers syntax check" >&2
+  if command -v xmllint >/dev/null 2>&1; then
+    xmllint --noout packaging/polkit/org.msi_gc.control-hardware.policy
   fi
 }
 
@@ -56,12 +53,15 @@ package() {
   # --- Udev rules (HID LED-bar boards; B908 uses Super-IO) ---
   install -Dm 0644 udev/90-msi-gc.rules -t "$pkgdir/usr/lib/udev/rules.d"
 
-  # --- Sudoers drop-in (static group rule, tracked by pacman) ---
-  install -d -m 0750 "$pkgdir/etc/sudoers.d"
-  install -m 0440 packaging/sudoers.msi-gc "$pkgdir/etc/sudoers.d/msi-gc"
-  if command -v visudo >/dev/null 2>&1; then
-    visudo -cf "$pkgdir/etc/sudoers.d/msi-gc"
-  fi
+  # --- Polkit Policy & Rules (seamless desktop elevation) ---
+  install -Dm 0644 packaging/polkit/org.msi_gc.control-hardware.policy \
+    "$pkgdir/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy"
+  install -Dm 0644 packaging/polkit/50-msi-gc.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-msi-gc.rules"
+
+  # --- Systemd Service (hardware profile restoration at boot) ---
+  install -Dm 0644 packaging/systemd/msi-gc-restore.service \
+    "$pkgdir/usr/lib/systemd/system/msi-gc-restore.service"
 
   # --- modules-load.d (fan sensor driver on boot) ---
   install -d -m 0755 "$pkgdir/usr/lib/modules-load.d"

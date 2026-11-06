@@ -15,9 +15,9 @@
 #   ./run.sh --verbose        show full build output instead of capturing it
 #
 # Hardware writes stay root-gated (--allow-writes + root + MSI model match);
-# panel buttons elevate through sudo. For passwordless clicks install the
-# NOPASSWD rule once — see app/packaging/sudoers.msi-gc and
-# app/docs/HARDWARE_RUNBOOK.md.
+# panel buttons elevate through Polkit. For promptless writes, run:
+#   ./scripts/setup-auth.sh
+# (see app/docs/HARDWARE_RUNBOOK.md).
 #
 # Component logs: ~/.cache/msi-gc/launch-gui.log and launch-tray.log
 set -euo pipefail
@@ -140,11 +140,12 @@ launch_one() {
 }
 
 sudo_hint() {
-	if sudo -n "$CLI_BIN" led list >/dev/null 2>&1; then
-		msg "sudo: passwordless writes OK (NOPASSWD rule active)"
+	if command -v pkcheck >/dev/null 2>&1 && pkcheck --process $$ --action-id org.msi_gc.control-hardware >/dev/null 2>&1; then
+		msg "auth: promptless hardware writes OK (Polkit rule active)"
+	elif sudo -n "$CLI_BIN" led list >/dev/null 2>&1; then
+		msg "auth: passwordless writes OK (sudoers fallback active)"
 	else
-		msg "sudo: NOPASSWD rule not active — the first hardware click will ask for your password"
-		msg "      (see app/packaging/sudoers.msi-gc and app/docs/HARDWARE_RUNBOOK.md)"
+		msg "auth: promptless writes not configured — run ./scripts/setup-auth.sh to enable"
 	fi
 }
 

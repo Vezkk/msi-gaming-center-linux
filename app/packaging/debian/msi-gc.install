@@ -1,0 +1,8 @@
+app/target/release/msi-gc usr/bin
+app/gui/build/msi-gc-gui usr/bin
+app/tray/msi-gc-tray usr/bin
+app/packaging/msi-gc.desktop usr/share/applications
+app/udev/90-msi-gc.rules usr/lib/udev/rules.d
+app/packaging/polkit/org.msi_gc.control-hardware.policy usr/share/polkit-1/actions
+app/packaging/polkit/50-msi-gc.rules usr/share/polkit-1/rules.d
+app/packaging/systemd/msi-gc-restore.service usr/lib/systemd/system
