@@ -231,13 +231,46 @@ public:
         m_bus->addItem(QStringLiteral("superio")); // this PC's Super-IO path
         m_bus->addItem(QStringLiteral("hid"));     // MCU LED-bar boards
         modeRow->addWidget(m_bus);
-        modeRow->addWidget(new QLabel(tr("Effect:"), this));
-        m_mode = new QComboBox(this);
-        m_mode->addItem(QStringLiteral("Static"), 0);
-        m_mode->addItem(QStringLiteral("Rainbow"), 1);
-        m_mode->addItem(QStringLiteral("Breathing"), 2);
-        m_mode->setToolTip(tr("Super-IO effect (verified live: 0 static, 1 rainbow, 2 breathing)"));
-        modeRow->addWidget(m_mode);
+        modeRow->addSpacing(8);
+        modeRow->addWidget(new QLabel(tr("Effects:"), this));
+
+        static const struct {
+            const char *label;
+            const char *tooltip;
+        } effectDefs[3] = {
+            {"Static", "Static solid color (mode 0)"},
+            {"Rainbow", "Rainbow cycle effect (mode 1)"},
+            {"Breathing", "Breathing pulse effect (mode 2)"}
+        };
+
+        for (int i = 0; i < 3; ++i) {
+            auto *btn = new QPushButton(tr(effectDefs[i].label), this);
+            btn->setCheckable(true);
+            btn->setCursor(Qt::PointingHandCursor);
+            btn->setToolTip(tr(effectDefs[i].tooltip));
+            btn->setAccessibleName(tr(effectDefs[i].label));
+            btn->setStyleSheet(QStringLiteral(
+                "QPushButton {"
+                "  padding: 3px 10px;"
+                "  border: 1px solid palette(mid);"
+                "  border-radius: 4px;"
+                "  background-color: palette(button);"
+                "  color: palette(button-text);"
+                "}"
+                "QPushButton:hover {"
+                "  border-color: palette(highlight);"
+                "}"
+                "QPushButton:checked {"
+                "  background-color: palette(highlight);"
+                "  color: palette(highlighted-text);"
+                "  font-weight: bold;"
+                "  border-color: palette(highlight);"
+                "}"
+            ));
+            m_effectBtns[i] = btn;
+            modeRow->addWidget(btn);
+            connect(btn, &QPushButton::clicked, this, [this, i]() { onEffectButtonClicked(i); });
+        }
         modeRow->addStretch();
         layout->addLayout(modeRow);
 
@@ -310,13 +343,13 @@ public:
         connect(pickBtn, &QPushButton::clicked, this, &LedTab::pickColor);
         connect(m_rgbToggle, &QAbstractButton::toggled, this, &LedTab::toggleRgb);
         connect(m_hddToggle, &QAbstractButton::toggled, this, &LedTab::toggleHdd);
-        connect(m_mode, &QComboBox::currentIndexChanged, this, &LedTab::colorChanged);
 
         m_applyTimer.setSingleShot(true);
         connect(&m_applyTimer, &QTimer::timeout, this, &LedTab::doAutoApply);
 
         loadFavorites();
         refreshFavorites();
+        setEffectMode(msigcLedLastMode(0));
         updateSwatch();
     }
 public slots:
@@ -326,12 +359,57 @@ public slots:
         m_refreshBtn->setEnabled(on);
         if (on) refresh();
     }
+public:
+    int currentMode() const {
+        if (m_effectBtns[1] && m_effectBtns[1]->isChecked()) return 1;
+        if (m_effectBtns[2] && m_effectBtns[2]->isChecked()) return 2;
+        return 0;
+    }
+    QPushButton *effectButton(int mode) const {
+        if (mode >= 0 && mode < 3) return m_effectBtns[mode];
+        return nullptr;
+    }
+    void setEffectMode(int mode) {
+        for (int i = 0; i < 3; ++i) {
+            if (m_effectBtns[i]) {
+                const bool blocked = m_effectBtns[i]->blockSignals(true);
+                m_effectBtns[i]->setChecked(i == mode);
+                m_effectBtns[i]->blockSignals(blocked);
+            }
+        }
+    }
 private slots:
-    /// User tweaked a spinbox or the effect mode: debounce, then apply live.
+    /// User tweaked a spinbox or an effect button: debounce, then apply live.
     void colorChanged() { m_applyTimer.start(200); }
+    void onEffectButtonClicked(int mode) {
+        if (mode < 0 || mode > 2) return;
+        QPushButton *btn = m_effectBtns[mode];
+        if (!btn) return;
+
+        static const char *const effectNames[] = {"Static", "Rainbow", "Breathing"};
+        const bool enabled = btn->isChecked();
+        if (enabled) {
+            for (int i = 0; i < 3; ++i) {
+                if (i != mode && m_effectBtns[i]) {
+                    const bool blocked = m_effectBtns[i]->blockSignals(true);
+                    m_effectBtns[i]->setChecked(false);
+                    m_effectBtns[i]->blockSignals(blocked);
+                }
+            }
+            setStatus(tr("%1 effect enabled").arg(QString::fromLatin1(effectNames[mode])), false);
+        } else {
+            if (mode != 0 && m_effectBtns[0]) {
+                const bool blocked = m_effectBtns[0]->blockSignals(true);
+                m_effectBtns[0]->setChecked(true);
+                m_effectBtns[0]->blockSignals(blocked);
+            }
+            setStatus(tr("%1 effect disabled").arg(QString::fromLatin1(effectNames[mode])), false);
+        }
+        colorChanged();
+    }
     void doAutoApply() {
         QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
-        applyNow(c, m_mode->currentData().toInt());
+        applyNow(c, currentMode());
     }
     void pickColor() {
         const QColor current(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
@@ -339,7 +417,7 @@ private slots:
         if (!c.isValid()) {
             return; // cancelled — keep current values
         }
-        applyNow(c, m_mode->currentData().toInt());
+        applyNow(c, currentMode());
     }
     void toggleRgb(bool on) {
         msigcLog("toggleRgb", on ? "clicked ON" : "clicked OFF");
@@ -349,7 +427,7 @@ private slots:
             // Vendor "on" is a restore: re-apply the color+mode the panel
             // shows (the engine parks on off; bit 3 alone is not the gate).
             const QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
-            out = applyNow(c, m_mode->currentData().toInt(), /*force=*/true);
+            out = applyNow(c, currentMode(), /*force=*/true);
         } else if (superio) {
             out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("off"),
                                    QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")}, this);
@@ -398,7 +476,7 @@ private slots:
             setFavorite(index);
             return;
         }
-        applyNow(m_favs[index].color, m_mode->currentData().toInt());
+        applyNow(m_favs[index].color, currentMode());
     }
     void favoriteContextMenu(int index, const QPoint &pos) {
         QMenu menu(this);
@@ -539,6 +617,98 @@ public:
         }
         return 0;
     }
+
+    /// Offscreen regression test for the effect toggle buttons:
+    /// verify that buttons are interactive checkable buttons, direct enable,
+    /// direct disable (reverting to mode 0), and direct switching between modes.
+    static int runEffectButtonsSelfTest() {
+        LedTab tab;
+        for (int i = 0; i < 3; ++i) {
+            auto *btn = tab.effectButton(i);
+            if (!btn) {
+                qWarning() << "selftest: effectButton" << i << "is null";
+                return 1;
+            }
+            if (!btn->isCheckable()) {
+                qWarning() << "selftest: effectButton" << i << "is not checkable";
+                return 1;
+            }
+        }
+
+        // Programmatic setEffectMode contract
+        tab.setEffectMode(0);
+        if (tab.currentMode() != 0 || !tab.effectButton(0)->isChecked()
+            || tab.effectButton(1)->isChecked() || tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: setEffectMode(0) failed";
+            return 1;
+        }
+
+        tab.setEffectMode(1);
+        if (tab.currentMode() != 1 || tab.effectButton(0)->isChecked()
+            || !tab.effectButton(1)->isChecked() || tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: setEffectMode(1) failed";
+            return 1;
+        }
+
+        tab.setEffectMode(2);
+        if (tab.currentMode() != 2 || tab.effectButton(0)->isChecked()
+            || tab.effectButton(1)->isChecked() || !tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: setEffectMode(2) failed";
+            return 1;
+        }
+
+        // Interactive click enabling Rainbow
+        tab.setEffectMode(0);
+        tab.effectButton(1)->click();
+        if (tab.currentMode() != 1 || !tab.effectButton(1)->isChecked()
+            || tab.effectButton(0)->isChecked() || tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: click enable Rainbow failed";
+            return 1;
+        }
+
+        // Interactive click disabling Rainbow directly (reverts to mode 0)
+        tab.effectButton(1)->click();
+        if (tab.currentMode() != 0 || tab.effectButton(1)->isChecked()
+            || !tab.effectButton(0)->isChecked()) {
+            qWarning() << "selftest: click disable Rainbow failed";
+            return 1;
+        }
+
+        // Interactive click enabling Breathing
+        tab.effectButton(2)->click();
+        if (tab.currentMode() != 2 || !tab.effectButton(2)->isChecked()
+            || tab.effectButton(0)->isChecked() || tab.effectButton(1)->isChecked()) {
+            qWarning() << "selftest: click enable Breathing failed";
+            return 1;
+        }
+
+        // Interactive click disabling Breathing directly (reverts to mode 0)
+        tab.effectButton(2)->click();
+        if (tab.currentMode() != 0 || tab.effectButton(2)->isChecked()
+            || !tab.effectButton(0)->isChecked()) {
+            qWarning() << "selftest: click disable Breathing failed";
+            return 1;
+        }
+
+        // Switching directly between effects
+        tab.effectButton(1)->click(); // Rainbow
+        if (tab.currentMode() != 1) {
+            qWarning() << "selftest: switch to Rainbow failed";
+            return 1;
+        }
+        tab.effectButton(2)->click(); // Switch directly to Breathing
+        if (tab.currentMode() != 2 || tab.effectButton(1)->isChecked() || !tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: direct switch to Breathing failed";
+            return 1;
+        }
+        tab.effectButton(0)->click(); // Switch directly to Static
+        if (tab.currentMode() != 0 || !tab.effectButton(0)->isChecked() || tab.effectButton(2)->isChecked()) {
+            qWarning() << "selftest: direct switch to Static failed";
+            return 1;
+        }
+
+        return 0;
+    }
 private:
     static QPushButton *makeColorButton(const QString &text, const QColor &c) {
         auto *btn = new QPushButton(text);
@@ -555,6 +725,7 @@ private:
     QString applyNow(const QColor &c, int mode, bool force = false) {
         msigcLog("applyNow", QStringLiteral("%1 mode=%2 force=%3")
                                  .arg(c.name(), QString::number(mode), force ? QStringLiteral("1") : QStringLiteral("0")));
+        setEffectMode(mode);
         bool blocked[3];
         for (int i = 0; i < 3; ++i) {
             blocked[i] = m_rgb[i]->blockSignals(true);
@@ -580,7 +751,13 @@ private:
         // Only verified writes update the restore state.
         if (ok) {
             msigcSetLedLast(u'#' + rgbHex(), mode);
-            setStatus(tr("Color applied"), false);
+            static const char *const effectNames[] = {"Static", "Rainbow", "Breathing"};
+            const QString modeName = (mode >= 0 && mode <= 2) ? QString::fromLatin1(effectNames[mode]) : QString();
+            if (mode > 0) {
+                setStatus(tr("Color applied (%1 effect active)").arg(modeName), false);
+            } else {
+                setStatus(tr("Color applied"), false);
+            }
         } else {
             QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
             setStatus(out, true);
@@ -677,7 +854,7 @@ private:
     };
     QPlainTextEdit *m_view = nullptr;
     QComboBox *m_bus = nullptr;
-    QComboBox *m_mode = nullptr;
+    QPushButton *m_effectBtns[3] = {nullptr, nullptr, nullptr};
     QSpinBox *m_rgb[3] = {nullptr, nullptr, nullptr};
     QLabel *m_swatch = nullptr;
     QLabel *m_hexLabel = nullptr;
@@ -857,7 +1034,9 @@ int main(int argc, char **argv) {
     if (selftest) {
         // Widget-level regression test, no hardware/CLI touched.
         // Run headless: QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
-        return LedTab::runToggleSelfTest();
+        const int r = LedTab::runToggleSelfTest();
+        if (r != 0) return r;
+        return LedTab::runEffectButtonsSelfTest();
     }
 
     QMainWindow window;
