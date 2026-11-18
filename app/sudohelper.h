@@ -7,6 +7,7 @@
 #ifndef MSIGC_SUDO_HELPER_H
 #define MSIGC_SUDO_HELPER_H
 
+#include <QColor>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -110,7 +111,43 @@ static inline void msigcSetLedLast(const QString &rgb, int mode) {
     QSettings shared = msigcSharedLedSettings();
     if (!norm.isEmpty()) shared.setValue(QStringLiteral("led/lastRgb"), norm);
     if (mode >= 0 && mode <= 2) shared.setValue(QStringLiteral("led/lastMode"), mode);
+    shared.sync();
 }
+
+/// Path to the shared configuration file observed by GUI and Tray
+static inline QString msigcSharedLedConfigPath() {
+    return msigcSharedLedSettings().fileName();
+}
+
+static inline bool msigcLedRgbOn(bool fallback = true) {
+    QSettings shared = msigcSharedLedSettings();
+    return shared.value(QStringLiteral("led/rgbOn"), fallback).toBool();
+}
+
+static inline void msigcSetLedRgbOn(bool on) {
+    QSettings shared = msigcSharedLedSettings();
+    shared.setValue(QStringLiteral("led/rgbOn"), on);
+    shared.sync();
+}
+
+static inline bool msigcLedHddOn(bool fallback = true) {
+    QSettings shared = msigcSharedLedSettings();
+    return shared.value(QStringLiteral("led/hddOn"), fallback).toBool();
+}
+
+static inline void msigcSetLedHddOn(bool on) {
+    QSettings shared = msigcSharedLedSettings();
+    shared.setValue(QStringLiteral("led/hddOn"), on);
+    shared.sync();
+}
+
+struct MsigcLedStatus {
+    bool rgbOn{false};
+    bool hddOn{false};
+    QColor color{64, 0, 0};
+    int mode{0};
+    bool valid{false};
+};
 
 /// Non-elevated read path.
 static inline QString msigcRunCli(const QStringList &args) {
@@ -125,6 +162,60 @@ static inline QString msigcRunCli(const QStringList &args) {
         return err.isEmpty() ? QStringLiteral("(no output)") : QStringLiteral("error: ") + err;
     }
     return out;
+}
+
+static inline MsigcLedStatus msigcQueryLedStatus(const QString &bus = QStringLiteral("superio")) {
+    MsigcLedStatus res;
+    QString out = msigcRunCli({QStringLiteral("led"), QStringLiteral("status"), QStringLiteral("--bus=") + bus});
+
+    if (out.startsWith(QStringLiteral("bus="))) {
+        const QStringList tokens = out.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        bool hasRgbOn = false;
+        for (const QString &tok : tokens) {
+            const int eq = tok.indexOf(QLatin1Char('='));
+            if (eq <= 0) continue;
+            const QString key = tok.left(eq).trimmed();
+            const QString val = tok.mid(eq + 1).trimmed();
+
+            if (key == QStringLiteral("rgb_on")) {
+                res.rgbOn = (val == QStringLiteral("true") || val == QStringLiteral("1"));
+                hasRgbOn = true;
+            } else if (key == QStringLiteral("hdd_on")) {
+                res.hddOn = (val == QStringLiteral("true") || val == QStringLiteral("1"));
+            } else if (key == QStringLiteral("mode")) {
+                bool ok = false;
+                int m = val.toInt(&ok);
+                if (ok && m >= 0 && m <= 2) res.mode = m;
+            } else if (key == QStringLiteral("rgb")) {
+                if (val.size() == 6) {
+                    bool okR = false, okG = false, okB = false;
+                    int r = val.mid(0, 2).toInt(&okR, 16);
+                    int g = val.mid(2, 2).toInt(&okG, 16);
+                    int b = val.mid(4, 2).toInt(&okB, 16);
+                    if (okR && okG && okB) {
+                        res.color = QColor(r, g, b);
+                    }
+                }
+            }
+        }
+        if (hasRgbOn) {
+            res.valid = true;
+            msigcSetLedRgbOn(res.rgbOn);
+            msigcSetLedHddOn(res.hddOn);
+            if (res.color.isValid()) {
+                msigcSetLedLast(res.color.name(), res.mode);
+            }
+            return res;
+        }
+    }
+
+    // Fallback to cached configuration if CLI probe was offline or failed
+    res.rgbOn = msigcLedRgbOn(true);
+    res.hddOn = msigcLedHddOn(true);
+    res.color = QColor(msigcLedLastRgb());
+    res.mode = msigcLedLastMode();
+    res.valid = false;
+    return res;
 }
 
 /// Fixed privileged backend path. Never derived from `$MSI_GC_BIN`: the
