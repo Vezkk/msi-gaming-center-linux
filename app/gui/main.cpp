@@ -18,6 +18,7 @@
 #include <QDebug>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileSystemWatcher>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -349,10 +350,58 @@ public:
 
         loadFavorites();
         refreshFavorites();
-        setEffectMode(msigcLedLastMode(0));
-        updateSwatch();
+
+        // Watch shared LED config file and its directory for external changes
+        const QString confPath = msigcSharedLedConfigPath();
+        const QFileInfo fi(confPath);
+        QDir().mkpath(fi.absolutePath());
+        if (QFile::exists(confPath)) {
+            m_stateWatcher.addPath(confPath);
+        }
+        m_stateWatcher.addPath(fi.absolutePath());
+
+        auto rewatchAndSync = [this, confPath](const QString &) {
+            if (!m_stateWatcher.files().contains(confPath) && QFile::exists(confPath)) {
+                m_stateWatcher.addPath(confPath);
+            }
+            syncFromExternalState();
+        };
+        connect(&m_stateWatcher, &QFileSystemWatcher::fileChanged, this, rewatchAndSync);
+        connect(&m_stateWatcher, &QFileSystemWatcher::directoryChanged, this, rewatchAndSync);
+
+        syncFromExternalState();
     }
 public slots:
+    void syncFromExternalState() {
+        const MsigcLedStatus status = msigcQueryLedStatus(m_bus ? m_bus->currentText() : QStringLiteral("superio"));
+        updateToggleStyle(m_rgbToggle, m_rgbState, status.rgbOn);
+        updateToggleStyle(m_hddToggle, m_hddState, status.hddOn);
+        if (status.color.isValid() && status.color != QColor(0, 0, 0)) {
+            for (int i = 0; i < 3; ++i) {
+                if (m_rgb[i]) {
+                    const bool blocked = m_rgb[i]->blockSignals(true);
+                    m_rgb[i]->setValue(i == 0 ? status.color.red() : (i == 1 ? status.color.green() : status.color.blue()));
+                    m_rgb[i]->blockSignals(blocked);
+                }
+            }
+            updateSwatch();
+        } else {
+            const QColor last = QColor(msigcLedLastRgb());
+            if (last.isValid()) {
+                for (int i = 0; i < 3; ++i) {
+                    if (m_rgb[i]) {
+                        const bool blocked = m_rgb[i]->blockSignals(true);
+                        m_rgb[i]->setValue(i == 0 ? last.red() : (i == 1 ? last.green() : last.blue()));
+                        m_rgb[i]->blockSignals(blocked);
+                    }
+                }
+                updateSwatch();
+            }
+        }
+        if (status.mode >= 0 && status.mode <= 2) {
+            setEffectMode(status.mode);
+        }
+    }
     void refresh() { m_view->setPlainText(msigcRunCli({QStringLiteral("led"), QStringLiteral("list")})); setStatus(tr("Refreshed")); }
     void setLogsVisible(bool on) {
         m_view->setVisible(on);
@@ -360,6 +409,10 @@ public slots:
         if (on) refresh();
     }
 public:
+    ToggleSwitch *rgbToggle() const { return m_rgbToggle; }
+    QLabel *rgbStateLabel() const { return m_rgbState; }
+    ToggleSwitch *hddToggle() const { return m_hddToggle; }
+    QLabel *hddStateLabel() const { return m_hddState; }
     int currentMode() const {
         if (m_effectBtns[1] && m_effectBtns[1]->isChecked()) return 1;
         if (m_effectBtns[2] && m_effectBtns[2]->isChecked()) return 2;
@@ -452,6 +505,7 @@ private slots:
             || out.startsWith(QStringLiteral("led report sent"));
         if (ok) {
             updateToggleStyle(m_rgbToggle, m_rgbState, on);
+            msigcSetLedRgbOn(on);
             setStatus(on ? tr("RGB lights on") : tr("RGB lights off"), false);
         } else {
             revertToggle(m_rgbToggle, m_rgbState, on); // revert: command failed
@@ -470,6 +524,7 @@ private slots:
         const bool ok = out.startsWith(QStringLiteral("hdd led"));
         if (ok) {
             updateToggleStyle(m_hddToggle, m_hddState, on);
+            msigcSetLedHddOn(on);
             setStatus(tr("HDD activity %1").arg(on ? tr("on") : tr("off")), false);
         } else {
             revertToggle(m_hddToggle, m_hddState, on);
@@ -716,6 +771,108 @@ public:
 
         return 0;
     }
+
+    /// Offscreen regression test for LED state tracking & synchronization.
+    /// Run headless with:
+    ///   QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+    /// Returns 0 on success.
+    static int runStateSyncSelfTest() {
+        const QString onText = QCoreApplication::translate("LedTab", "On");
+        const QString offText = QCoreApplication::translate("LedTab", "Off");
+
+        // 1. Verify shared config path is resolved
+        const QString conf = msigcSharedLedConfigPath();
+        if (conf.isEmpty()) {
+            qWarning() << "selftest: msigcSharedLedConfigPath is empty";
+            return 1;
+        }
+
+        // 2. Shared settings roundtrip
+        const bool prevRgb = msigcLedRgbOn(true);
+        const bool prevHdd = msigcLedHddOn(true);
+
+        msigcSetLedRgbOn(false);
+        if (msigcLedRgbOn(true) != false) {
+            qWarning() << "selftest: msigcSetLedRgbOn(false) failed";
+            return 1;
+        }
+        msigcSetLedRgbOn(true);
+        if (msigcLedRgbOn(false) != true) {
+            qWarning() << "selftest: msigcSetLedRgbOn(true) failed";
+            return 1;
+        }
+        msigcSetLedHddOn(false);
+        if (msigcLedHddOn(true) != false) {
+            qWarning() << "selftest: msigcSetLedHddOn(false) failed";
+            return 1;
+        }
+        msigcSetLedHddOn(true);
+        if (msigcLedHddOn(false) != true) {
+            qWarning() << "selftest: msigcSetLedHddOn(true) failed";
+            return 1;
+        }
+
+        // Restore initial settings
+        msigcSetLedRgbOn(prevRgb);
+        msigcSetLedHddOn(prevHdd);
+
+        // 3. Tab state synchronization without signal recursion
+        LedTab tab;
+        int rgbSignals = 0;
+        int hddSignals = 0;
+        QObject::connect(tab.rgbToggle(), &QAbstractButton::toggled, &tab, [&rgbSignals](bool) { ++rgbSignals; });
+        QObject::connect(tab.hddToggle(), &QAbstractButton::toggled, &tab, [&hddSignals](bool) { ++hddSignals; });
+
+        // Update toggle style without signals
+        updateToggleStyle(tab.rgbToggle(), tab.rgbStateLabel(), false);
+        if (tab.rgbToggle()->isChecked() || tab.rgbStateLabel()->text() != offText) {
+            qWarning() << "selftest: updateToggleStyle off failed";
+            return 1;
+        }
+        if (rgbSignals != 0) {
+            qWarning() << "selftest: signal emitted during updateToggleStyle(false)";
+            return 1;
+        }
+
+        updateToggleStyle(tab.rgbToggle(), tab.rgbStateLabel(), true);
+        if (!tab.rgbToggle()->isChecked() || tab.rgbStateLabel()->text() != onText) {
+            qWarning() << "selftest: updateToggleStyle on failed";
+            return 1;
+        }
+        if (rgbSignals != 0) {
+            qWarning() << "selftest: signal emitted during updateToggleStyle(true)";
+            return 1;
+        }
+
+        updateToggleStyle(tab.hddToggle(), tab.hddStateLabel(), false);
+        if (tab.hddToggle()->isChecked() || tab.hddStateLabel()->text() != offText) {
+            qWarning() << "selftest: updateToggleStyle HDD off failed";
+            return 1;
+        }
+        if (hddSignals != 0) {
+            qWarning() << "selftest: signal emitted during updateToggleStyle HDD(false)";
+            return 1;
+        }
+
+        updateToggleStyle(tab.hddToggle(), tab.hddStateLabel(), true);
+        if (!tab.hddToggle()->isChecked() || tab.hddStateLabel()->text() != onText) {
+            qWarning() << "selftest: updateToggleStyle HDD on failed";
+            return 1;
+        }
+        if (hddSignals != 0) {
+            qWarning() << "selftest: signal emitted during updateToggleStyle HDD(true)";
+            return 1;
+        }
+
+        // Test syncFromExternalState does not emit any signals
+        tab.syncFromExternalState();
+        if (rgbSignals != 0 || hddSignals != 0) {
+            qWarning() << "selftest: signal recursion in syncFromExternalState! rgbSignals=" << rgbSignals << " hddSignals=" << hddSignals;
+            return 1;
+        }
+
+        return 0;
+    }
 private:
     static QPushButton *makeColorButton(const QString &text, const QColor &c) {
         auto *btn = new QPushButton(text);
@@ -758,6 +915,8 @@ private:
         // Only verified writes update the restore state.
         if (ok) {
             msigcSetLedLast(u'#' + rgbHex(), mode);
+            msigcSetLedRgbOn(true);
+            updateToggleStyle(m_rgbToggle, m_rgbState, true);
             static const char *const effectNames[] = {"Static", "Rainbow", "Breathing"};
             const QString modeName = (mode >= 0 && mode <= 2) ? QString::fromLatin1(effectNames[mode]) : QString();
             if (mode > 0) {
@@ -876,6 +1035,7 @@ private:
     Fav m_favs[10] = {};
     QTimer m_applyTimer;
     QString m_lastAppliedKey;
+    QFileSystemWatcher m_stateWatcher;
 
     void setStatus(const QString &text, bool error = false) {
         m_statusLabel->setText(text);
@@ -1043,7 +1203,9 @@ int main(int argc, char **argv) {
         // Run headless: QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
         const int r = LedTab::runToggleSelfTest();
         if (r != 0) return r;
-        return LedTab::runEffectButtonsSelfTest();
+        const int r2 = LedTab::runEffectButtonsSelfTest();
+        if (r2 != 0) return r2;
+        return LedTab::runStateSyncSelfTest();
     }
 
     QMainWindow window;
