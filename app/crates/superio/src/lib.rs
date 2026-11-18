@@ -56,6 +56,34 @@ pub fn color_from_regs(regs: &[u8; 3]) -> Rgb {
     (regs[0], regs[1], regs[2])
 }
 
+/// Hardware-authoritative Super-IO LED status (bank 8 regs 0x00, 0x02–0x04, 0x22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SioLedStatus {
+    /// Bit 7 of reg 0x00 (`0x80`): engine active.
+    pub engine_enabled: bool,
+    /// Bit 4 of reg 0x00 (`0x10`): 0 = software control engaged.
+    pub sw_control: bool,
+    /// Bit 3 of reg 0x00 (`0x08`): output enabled.
+    pub output_enabled: bool,
+    /// Bits 0-1 of reg 0x00: effect mode (0=Static, 1=Rainbow, 2=Breathing).
+    pub mode: u8,
+    /// Color registers 0x02, 0x03, 0x04.
+    pub color: Rgb,
+    /// Bit 7 of reg 0x22: 0 = HDD activity LED enabled, 0x80/128 = disabled.
+    pub hdd_led_enabled: bool,
+    /// Raw register 0x00 value.
+    pub reg0: u8,
+    /// Raw register 0x22 value.
+    pub reg22: u8,
+}
+
+impl SioLedStatus {
+    /// RGB is considered ON if the hardware engine is enabled and color is non-zero.
+    pub fn is_rgb_on(&self) -> bool {
+        self.engine_enabled && self.color != (0, 0, 0)
+    }
+}
+
 /// An opened Super-IO port handle (`/dev/port`).
 pub struct Sio {
     file: File,
@@ -405,6 +433,31 @@ impl Sio {
             regs[i] = self.read_reg(reg)?;
         }
         Ok(color_from_regs(&regs))
+    }
+
+    /// Read full LED status from hardware registers (bank 8 regs 0x00, 0x02–0x04, 0x22).
+    /// Read-only probe; does not mutate hardware state.
+    pub fn read_led_status(&mut self) -> std::io::Result<SioLedStatus> {
+        let reg0 = self.read_reg(0)?;
+        let color = self.read_color()?;
+        let reg22 = self.read_reg(0x22)?;
+
+        let engine_enabled = (reg0 & 0x80) != 0;
+        let sw_control = (reg0 & 0x10) == 0;
+        let output_enabled = (reg0 & 0x08) != 0;
+        let mode = reg0 & 0x03;
+        let hdd_led_enabled = (reg22 & 0x80) == 0;
+
+        Ok(SioLedStatus {
+            engine_enabled,
+            sw_control,
+            output_enabled,
+            mode,
+            color,
+            hdd_led_enabled,
+            reg0,
+            reg22,
+        })
     }
 
     /// Set bit 3 of bank-8 reg 0 (vendor `SetS3Mode(true)` output-enable
@@ -778,6 +831,86 @@ mod tests {
         assert_eq!(snap.table.len(), 24);
         assert!(snap.table.iter().all(|&b| b == 0xAB));
         assert_eq!(snap.flag, 0xAB);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn led_status_is_rgb_on_and_hdd_logic() {
+        // Engine enabled + non-zero color = ON
+        let st1 = SioLedStatus {
+            engine_enabled: true,
+            sw_control: true,
+            output_enabled: true,
+            mode: 0,
+            color: (64, 0, 0),
+            hdd_led_enabled: true,
+            reg0: 0xa8,
+            reg22: 0x00,
+        };
+        assert!(st1.is_rgb_on());
+        assert!(st1.hdd_led_enabled);
+
+        // Engine disabled + non-zero color = OFF
+        let st2 = SioLedStatus {
+            engine_enabled: false,
+            sw_control: true,
+            output_enabled: true,
+            mode: 0,
+            color: (64, 0, 0),
+            hdd_led_enabled: false,
+            reg0: 0x28,
+            reg22: 0x80,
+        };
+        assert!(!st2.is_rgb_on());
+        assert!(!st2.hdd_led_enabled);
+
+        // Engine enabled + zero color = OFF
+        let st3 = SioLedStatus {
+            engine_enabled: true,
+            sw_control: true,
+            output_enabled: true,
+            mode: 0,
+            color: (0, 0, 0),
+            hdd_led_enabled: true,
+            reg0: 0x88,
+            reg22: 0x00,
+        };
+        assert!(!st3.is_rgb_on());
+        assert!(st3.hdd_led_enabled);
+
+        // Engine disabled + zero color = OFF
+        let st4 = SioLedStatus {
+            engine_enabled: false,
+            sw_control: false,
+            output_enabled: false,
+            mode: 2,
+            color: (0, 0, 0),
+            hdd_led_enabled: false,
+            reg0: 0x12,
+            reg22: 0x80,
+        };
+        assert!(!st4.is_rgb_on());
+        assert!(!st4.hdd_led_enabled);
+    }
+
+    #[test]
+    fn read_led_status_parses_registers_correctly() {
+        // Pre-size fake port file with 0x00 at 0xA02
+        let mut path = std::env::temp_dir();
+        path.push(format!("msi-gc-sio-led-status-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut fake_port = vec![0u8; 0xC00];
+        fake_port[0xA02] = 0xA8; // reg0: engine_enabled=true, sw_control=true (bit4=0), output_enabled=true, mode=0
+        std::fs::write(&path, fake_port).unwrap();
+        let mut sio = Sio::open_path(&path).unwrap();
+        let status = sio.read_led_status().unwrap();
+        assert_eq!(status.reg0, 0xA8);
+        assert!(status.engine_enabled);
+        assert!(status.sw_control);
+        assert!(status.output_enabled);
+        assert_eq!(status.mode, 0);
+        assert_eq!(status.color, (0xA8, 0xA8, 0xA8));
+        assert!(!status.hdd_led_enabled); // reg22 byte at 0xA02 is 0xA8 -> bit 7 set -> disabled
         let _ = std::fs::remove_file(&path);
     }
 }
