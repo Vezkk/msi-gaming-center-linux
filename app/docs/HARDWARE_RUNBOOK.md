@@ -108,10 +108,17 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
 
 - The panel stays unprivileged (root Qt ignores your Plasma theme and
   renders light). Hardware buttons (LED Apply/on/off, HDD LED, Fan
-  Apply/Tach) elevate via Polkit (`pkexec /usr/bin/msi-gc …`), authorized
-  promptlessly for active desktop sessions via `50-msi-gc.rules`; without the
-  rule they display an actionable authorization error directing to
-  `./scripts/setup-auth.sh`.
+  Apply/Tach) elevate via cached developer credentials (in local dev) or
+  Polkit (`pkexec /usr/bin/msi-gc …` in packaged installs).
+  - In local development, run `./run.sh --auth-setup` once to securely cache
+    credentials in your desktop keyring (KWallet / Secret Service) or local vault.
+    Privileged writes elevate directly against the workspace binary
+    (`app/target/release/msi-gc`) without requiring installation to `/usr/bin/`
+    or repeated password prompts.
+  - To check status or clear cached credentials: `./run.sh --auth-status` and
+    `./run.sh --auth-clear`.
+  - For system packaging / distribution installs, `./scripts/setup-auth.sh --system`
+    installs the system-wide Polkit policy and rule.
 - Dry-run/Preview buttons never elevate.
 - Command logs are hidden by default. Settings → **Enable logs** shows each
   tab's CLI output under its buttons (Monitor/Profiles keep their readout

@@ -41,3 +41,9 @@ app/tray/.qmake.stash
 app/tray/*.moc
 
 __pycache__/
+
+# Local authentication cache & credentials
+.auth/
+*.cred
+*.enc
+

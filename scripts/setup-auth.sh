@@ -5,19 +5,35 @@
 # for active desktop users, eliminating recurring sudo password prompts.
 set -euo pipefail
 
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# If --dev or --local or default non-root in git repo, invoke dev-auth.sh
+if [ "${1:-}" = "--dev" ] || [ "${1:-}" = "--local" ] || { [ $# -eq 0 ] && [ "$(id -u)" -ne 0 ]; }; then
+    echo "=========================================================="
+    echo "  MSI Gaming Center Linux — Local Development Setup"
+    echo "=========================================================="
+    echo "Configuring secure local credential caching (no system files mutated)."
+    echo "To perform full system-wide Polkit installation instead, run:"
+    echo "  sudo ./scripts/setup-auth.sh --system"
+    echo "=========================================================="
+    exec "$ROOT/scripts/dev-auth.sh" --setup
+fi
+
+if [ "${1:-}" = "--system" ]; then
+    shift
+fi
+
 # Self-elevate the entire script once if not running as root
 if [ "$(id -u)" -ne 0 ]; then
     if command -v sudo >/dev/null 2>&1; then
-        exec sudo "$0" "$@"
+        exec sudo "$0" --system "$@"
     elif command -v pkexec >/dev/null 2>&1; then
-        exec pkexec "$0" "$@"
+        exec pkexec "$0" --system "$@"
     else
         echo "Error: Root privileges required. Neither sudo nor pkexec found." >&2
         exit 1
     fi
 fi
-
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 POLKIT_POLICY="$ROOT/app/packaging/polkit/org.msi_gc.control-hardware.policy"
 POLKIT_RULES="$ROOT/app/packaging/polkit/50-msi-gc.rules"
 

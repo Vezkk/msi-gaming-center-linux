@@ -12,12 +12,15 @@
 #   ./run.sh --stop           stop the GUI + tray
 #   ./run.sh --status         show what is running and where the logs are
 #   ./run.sh --cli <args...>  run the backend CLI, e.g. ./run.sh --cli led list
+#   ./run.sh --auth-setup     cache sudo credentials securely for local dev
+#   ./run.sh --auth-status    check cached dev credentials status
+#   ./run.sh --auth-clear     clear cached dev credentials from keyring & vault
 #   ./run.sh --verbose        show full build output instead of capturing it
 #
-# Hardware writes stay root-gated (--allow-writes + root + MSI model match);
-# panel buttons elevate through Polkit. For promptless writes, run:
-#   ./scripts/setup-auth.sh
-# (see app/docs/HARDWARE_RUNBOOK.md).
+# Hardware writes stay root-gated (--allow-writes + root + MSI model match).
+# In local development, privileged operations use cached keyring credentials
+# (via scripts/dev-auth.sh and SUDO_ASKPASS), eliminating recurring password prompts
+# and bypassing redundant installation steps into /usr/bin/msi-gc.
 #
 # Component logs: ~/.cache/msi-gc/launch-gui.log and launch-tray.log
 set -euo pipefail
@@ -29,7 +32,10 @@ GUI_BIN="$APP/gui/build/msi-gc-gui"
 TRAY_BIN="$APP/tray/msi-gc-tray"
 LOG_DIR="${MSI_GC_LOG_DIR:-$HOME/.cache/msi-gc}"
 QMAKE="$(command -v qmake6 || command -v qmake || true)"
+DEV_AUTH="$ROOT/scripts/dev-auth.sh"
+DEV_ASKPASS="$ROOT/scripts/dev-askpass.sh"
 export MSI_GC_BIN="${MSI_GC_BIN:-$CLI_BIN}"
+export SUDO_ASKPASS="${SUDO_ASKPASS:-$DEV_ASKPASS}"
 
 msg() { printf '%s\n' "$*"; }
 die() { printf 'run.sh: %s\n' "$*" >&2; exit 1; }
@@ -140,12 +146,30 @@ launch_one() {
 }
 
 sudo_hint() {
-	if command -v pkcheck >/dev/null 2>&1 && pkcheck --process $$ --action-id org.msi_gc.control-hardware >/dev/null 2>&1; then
+	if [ -x "$DEV_AUTH" ] && "$DEV_AUTH" --verify >/dev/null 2>&1; then
+		msg "auth: promptless writes OK (local dev credential cached)"
+	elif command -v pkcheck >/dev/null 2>&1 && pkcheck --process $$ --action-id org.msi_gc.control-hardware >/dev/null 2>&1; then
 		msg "auth: promptless hardware writes OK (Polkit rule active)"
 	elif sudo -n "$CLI_BIN" led list >/dev/null 2>&1; then
 		msg "auth: passwordless writes OK (sudoers fallback active)"
 	else
-		msg "auth: promptless writes not configured — run ./scripts/setup-auth.sh to enable"
+		msg "auth: promptless writes not configured — run ./run.sh --auth-setup to cache credential"
+	fi
+}
+
+ensure_auth() {
+	if [ -x "$DEV_AUTH" ] && ! "$DEV_AUTH" --verify >/dev/null 2>&1; then
+		if command -v pkcheck >/dev/null 2>&1 && pkcheck --process $$ --action-id org.msi_gc.control-hardware >/dev/null 2>&1; then
+			return 0
+		fi
+		if sudo -n "$CLI_BIN" led list >/dev/null 2>&1; then
+			return 0
+		fi
+		if [ -t 0 ]; then
+			msg "==> Local dev authorization is not configured."
+			msg "    Caching credentials once will enable promptless writes across GUI, tray, and CLI."
+			"$DEV_AUTH" --setup || true
+		fi
 	fi
 }
 
@@ -168,12 +192,23 @@ status_mode() {
 	sudo_hint
 }
 
-usage() { sed -n '2,15p' "$0"; }  # keep in sync with the header above
+usage() { sed -n '2,18p' "$0"; }  # keep in sync with the header above
 
 if [ $# -gt 0 ] && [ "$1" = "--cli" ]; then
 	shift
 	is_stale "$CLI_BIN" "$APP/crates" "$APP/Cargo.toml" "$APP/Cargo.lock" && build_cli
-	exec "$CLI_BIN" "$@"
+	needs_elev=0
+	for arg in "$@"; do
+		if [ "$arg" = "--allow-writes" ] || [ "$arg" = "probe" ]; then
+			needs_elev=1
+			break
+		fi
+	done
+	if [ "$needs_elev" = 1 ] && [ "$(id -u)" -ne 0 ]; then
+		exec sudo -A "$CLI_BIN" "$@"
+	else
+		exec "$CLI_BIN" "$@"
+	fi
 fi
 
 MODE=both
@@ -187,6 +222,18 @@ while [ $# -gt 0 ]; do
 		--status) MODE=status ;;
 		--gui-only) MODE=gui ;;
 		--tray-only) MODE=tray ;;
+		--auth-setup)
+			"$DEV_AUTH" --setup
+			exit 0
+			;;
+		--auth-status)
+			"$DEV_AUTH" --status
+			exit 0
+			;;
+		--auth-clear)
+			"$DEV_AUTH" --clear
+			exit 0
+			;;
 		-h|--help) usage; exit 0 ;;
 		*) die "unknown option: $1 (see ./run.sh --help)" ;;
 	esac
@@ -203,6 +250,7 @@ case "$MODE" in
 		;;
 	gui | tray | both)
 		mkdir -p "$LOG_DIR"
+		ensure_auth
 		if [ "$BUILD" = 1 ] || is_stale "$CLI_BIN" "$APP/crates" "$APP/Cargo.toml" "$APP/Cargo.lock"; then
 			build_cli
 		fi

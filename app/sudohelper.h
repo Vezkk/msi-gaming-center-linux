@@ -7,6 +7,7 @@
 #ifndef MSIGC_SUDO_HELPER_H
 #define MSIGC_SUDO_HELPER_H
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -137,10 +138,98 @@ static inline QString msigcPolicyCliPath() {
 /// Actual binary used for privileged invocations: packaged path when
 /// installed, otherwise the dev binary (`$MSI_GC_BIN` or `PATH`).
 static inline QString msigcSudoCliPath() {
+    if (const char *env = std::getenv("MSI_GC_BIN"); env && env[0] != '\0') {
+        return QString::fromLocal8Bit(env);
+    }
     if (QFileInfo(QStringLiteral("/usr/bin/msi-gc")).isExecutable()) {
         return msigcPolicyCliPath();
     }
     return msigcCliPath();
+}
+
+/// Locate scripts/dev-auth.sh in the repository or environment
+static inline QString msigcFindDevAuthScript() {
+    if (const char *env = std::getenv("MSI_GC_DEV_AUTH"); env && env[0] != '\0') {
+        if (QFileInfo(QString::fromLocal8Bit(env)).isExecutable()) {
+            return QString::fromLocal8Bit(env);
+        }
+    }
+    // Search upwards from applicationDirPath()
+    QDir d(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 5; ++i) {
+        QString candidate = d.filePath(QStringLiteral("scripts/dev-auth.sh"));
+        if (QFileInfo(candidate).isExecutable()) {
+            return QFileInfo(candidate).canonicalFilePath();
+        }
+        if (!d.cdUp()) break;
+    }
+    // Search upwards from current working directory
+    QDir cwd = QDir::current();
+    for (int i = 0; i < 5; ++i) {
+        QString candidate = cwd.filePath(QStringLiteral("scripts/dev-auth.sh"));
+        if (QFileInfo(candidate).isExecutable()) {
+            return QFileInfo(candidate).canonicalFilePath();
+        }
+        if (!cwd.cdUp()) break;
+    }
+    return QString();
+}
+
+/// Retrieve the cached local development password from the keyring/vault
+static inline QString msigcGetCachedPassword() {
+    const QString script = msigcFindDevAuthScript();
+    if (script.isEmpty()) return QString();
+
+    QProcess p;
+    p.start(script, {QStringLiteral("--get")});
+    if (p.waitForFinished(3000) && p.exitCode() == 0) {
+        return QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
+    }
+    return QString();
+}
+
+/// Prompt once for developer credentials and cache them in the OS Keyring / local vault
+static inline bool msigcPromptAndCachePassword(QWidget *parent = nullptr) {
+    Q_UNUSED(parent);
+    const QString script = msigcFindDevAuthScript();
+    if (script.isEmpty()) return false;
+
+    QString pass;
+    {
+        QProcess kd;
+        kd.start(QStringLiteral("kdialog"), {
+            QStringLiteral("--title"), QStringLiteral("MSI Gaming Center — Local Dev Auth"),
+            QStringLiteral("--password"),
+            QStringLiteral("Enter sudo password to enable promptless hardware control:")
+        });
+        if (kd.waitForStarted(2000) && kd.waitForFinished(120000) && kd.exitCode() == 0) {
+            pass = QString::fromUtf8(kd.readAllStandardOutput()).trimmed();
+        }
+    }
+    if (pass.isEmpty()) {
+        QProcess zn;
+        zn.start(QStringLiteral("zenity"), {
+            QStringLiteral("--password"),
+            QStringLiteral("--title=MSI Gaming Center — Local Dev Auth")
+        });
+        if (zn.waitForStarted(2000) && zn.waitForFinished(120000) && zn.exitCode() == 0) {
+            pass = QString::fromUtf8(zn.readAllStandardOutput()).trimmed();
+        }
+    }
+    if (pass.isEmpty()) {
+        msigcLog("ask dialog", "cancelled or empty");
+        return false;
+    }
+
+    QProcess setupProc;
+    setupProc.start(script, {QStringLiteral("--setup"), pass});
+    if (setupProc.waitForFinished(10000) && setupProc.exitCode() == 0) {
+        msigcLog("dev-auth", "credentials successfully validated and cached");
+        return true;
+    }
+    msigcLog("dev-auth", QStringLiteral("setup failed: %1").arg(
+                 QString::fromLocal8Bit(setupProc.readAllStandardError()).trimmed()));
+    return false;
 }
 
 /// Test whether pkexec is available and the target policy binary is present
@@ -150,25 +239,54 @@ static inline bool msigcHasPolkit() {
     return hasPkexec && hasBinary;
 }
 
-/// Elevated write path using Polkit (pkexec) with transparent fallback to non-interactive sudo.
-/// Zero password scraping; authorization is handled either silently via Polkit rules (for active
-/// desktop sessions) or delegated directly to the desktop environment's native authentication agent.
+/// Elevated write path supporting secure dev credential caching, Polkit pkexec, and sudo.
+/// Zero password scraping during normal use; credentials are requested only once during initial setup,
+/// securely cached in the desktop keyring / local vault, and reused transparently.
 static inline QString msigcRunSudoCli(const QStringList &args, QWidget *parent = nullptr) {
-    Q_UNUSED(parent);
+    const QString targetBin = msigcSudoCliPath();
+
+    // 1. Check if dev credential caching is available
+    QString cachedPass = msigcGetCachedPassword();
+
+    // If dev script is found but no password is cached yet, and we are not using packaged Polkit,
+    // prompt the user once to cache it!
+    const bool isPackagedPolkit = msigcHasPolkit() && (std::getenv("MSI_GC_BIN") == nullptr);
+    if (cachedPass.isEmpty() && !isPackagedPolkit && !msigcFindDevAuthScript().isEmpty()) {
+        if (msigcPromptAndCachePassword(parent)) {
+            cachedPass = msigcGetCachedPassword();
+        }
+    }
+
     QProcess p;
     QString program;
     QStringList fullArgs;
+    bool writeStdin = false;
 
-    if (msigcHasPolkit()) {
+    if (!cachedPass.isEmpty()) {
+        // Dev credential caching path: sudo -S -p ""
+        program = QStringLiteral("sudo");
+        fullArgs << QStringLiteral("-S") << QStringLiteral("-p") << QStringLiteral("")
+                 << targetBin << args;
+        writeStdin = true;
+    } else if (isPackagedPolkit) {
+        // Packaged system Polkit path
         program = QStringLiteral("pkexec");
         fullArgs << QStringLiteral("/usr/bin/msi-gc") << args;
     } else {
+        // Passive fallback: sudo -n
         program = QStringLiteral("sudo");
-        fullArgs << QStringLiteral("-n") << msigcSudoCliPath() << args;
+        fullArgs << QStringLiteral("-n") << targetBin << args;
     }
 
     msigcLog("run", QStringLiteral("%1 %2").arg(program, fullArgs.join(u' ')));
     p.start(program, fullArgs);
+
+    if (writeStdin) {
+        p.write((cachedPass + QStringLiteral("\n")).toUtf8());
+        p.waitForBytesWritten(1000);
+        p.closeWriteChannel();
+    }
+
     if (!p.waitForFinished(15000)) {
         msigcLog("run", QStringLiteral("%1 timed out").arg(program));
         return QStringLiteral("error: backend timed out");
@@ -191,7 +309,16 @@ static inline QString msigcRunSudoCli(const QStringList &args, QWidget *parent =
 
         if (program == QStringLiteral("sudo") && err.contains(QStringLiteral("a password is required"))) {
             msigcLog("run", "sudo -n failed: password required or no sudoers/polkit rule");
-            return QStringLiteral("error: authorization required (run scripts/setup-auth.sh or install package)");
+            return QStringLiteral("error: authorization required (run ./run.sh --auth-setup to cache credential)");
+        }
+
+        if (writeStdin && (err.contains(QStringLiteral("incorrect password")) || err.contains(QStringLiteral("authentication failure")))) {
+            msigcLog("run", "cached password invalid, clearing cache");
+            const QString script = msigcFindDevAuthScript();
+            if (!script.isEmpty()) {
+                QProcess::execute(script, {QStringLiteral("--clear")});
+            }
+            return QStringLiteral("error: cached sudo password was rejected; run ./run.sh --auth-setup to re-cache");
         }
 
         if (out.isEmpty()) {
