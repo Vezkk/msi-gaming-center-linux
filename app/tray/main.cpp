@@ -7,6 +7,9 @@
 #include <QApplication>
 #include <QColor>
 #include <QColorDialog>
+#include <QDir>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -42,14 +45,20 @@ int main(int argc, char **argv) {
         // No system tray available (e.g. headless). Run anyway; menu won't show.
     }
 
-    QSettings s;
-    QColor color = QColor(msigcLedLastRgb());
+    const MsigcLedStatus initialStatus = msigcQueryLedStatus(QStringLiteral("superio"));
+    QColor color = (initialStatus.color.isValid() && initialStatus.color != QColor(0, 0, 0))
+                       ? initialStatus.color
+                       : QColor(msigcLedLastRgb());
     if (!color.isValid()) color = QColor(QStringLiteral("#400000"));
-    bool lightsOn = s.value(QStringLiteral("tray/lightsOn"), true).toBool();
+    bool lightsOn = initialStatus.valid ? initialStatus.rgbOn : msigcLedRgbOn(true);
 
     QSystemTrayIcon tray;
-    tray.setIcon(makeIcon(color, lightsOn));
-    tray.setToolTip(QStringLiteral("MSI Gaming Center — Lights: %1").arg(lightsOn ? QStringLiteral("ON") : QStringLiteral("OFF")));
+    auto updateTrayVisuals = [&]() {
+        tray.setIcon(makeIcon(color, lightsOn));
+        tray.setToolTip(QStringLiteral("MSI Gaming Center — Lights: %1 (%2)")
+                            .arg(lightsOn ? QStringLiteral("ON") : QStringLiteral("OFF"), color.name()));
+    };
+    updateTrayVisuals();
     tray.show();
 
     QMenu menu;
@@ -58,6 +67,36 @@ int main(int argc, char **argv) {
     auto *actColor = menu.addAction(QStringLiteral("Change color…"));
     menu.addSeparator();
     auto *actQuit = menu.addAction(QStringLiteral("Quit"));
+
+    auto refreshActions = [&]() {
+        actOn->setEnabled(!lightsOn);
+        actOff->setEnabled(lightsOn);
+    };
+    refreshActions();
+
+    // Watch shared configuration file and its directory for external changes
+    QFileSystemWatcher watcher;
+    const QString confPath = msigcSharedLedConfigPath();
+    const QFileInfo fi(confPath);
+    QDir().mkpath(fi.absolutePath());
+    if (QFile::exists(confPath)) {
+        watcher.addPath(confPath);
+    }
+    watcher.addPath(fi.absolutePath());
+
+    auto reloadFromConfig = [&](const QString &) {
+        if (!watcher.files().contains(confPath) && QFile::exists(confPath)) {
+            watcher.addPath(confPath);
+        }
+        lightsOn = msigcLedRgbOn(lightsOn);
+        const QColor c = QColor(msigcLedLastRgb());
+        if (c.isValid()) color = c;
+        updateTrayVisuals();
+        refreshActions();
+    };
+
+    QObject::connect(&watcher, &QFileSystemWatcher::fileChanged, reloadFromConfig);
+    QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, reloadFromConfig);
 
     auto setLights = [&](bool on) {
         QStringList a;
@@ -85,12 +124,13 @@ int main(int argc, char **argv) {
             return;
         }
         lightsOn = on;
-        s.setValue(QStringLiteral("tray/lightsOn"), on);
-        if (on) color = nextColor;
-        tray.setIcon(makeIcon(color, on));
-        tray.setToolTip(QStringLiteral("MSI Gaming Center — Lights: %1").arg(on ? QStringLiteral("ON") : QStringLiteral("OFF")));
-        actOn->setEnabled(!on);
-        actOff->setEnabled(on);
+        msigcSetLedRgbOn(on);
+        if (on) {
+            color = nextColor;
+            msigcSetLedLast(color.name(QColor::HexRgb), nextMode);
+        }
+        updateTrayVisuals();
+        refreshActions();
     };
 
     auto changeColor = [&]() {
@@ -110,9 +150,11 @@ int main(int argc, char **argv) {
             return;
         }
         color = c;
+        lightsOn = true;
         msigcSetLedLast(c.name(QColor::HexRgb), mode);
-        tray.setIcon(makeIcon(color, lightsOn));
-        tray.setToolTip(QStringLiteral("MSI Gaming Center — Color: %1").arg(c.name()));
+        msigcSetLedRgbOn(true);
+        updateTrayVisuals();
+        refreshActions();
     };
 
     QObject::connect(actOn, &QAction::triggered, [&] { setLights(true); });
@@ -128,8 +170,7 @@ int main(int argc, char **argv) {
     });
 
     tray.setContextMenu(&menu);
-    actOn->setEnabled(!lightsOn);
-    actOff->setEnabled(lightsOn);
+    refreshActions();
 
     return app.exec();
 }
