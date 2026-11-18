@@ -42,6 +42,7 @@ fn main() {
     let mut mode: Option<u8> = None;
     let mut rgb: Option<(u8, u8, u8)> = None;
     let mut bus = String::from("hid");
+    let mut bus_explicit = false;
     let mut dry_run = false;
     let mut knob = String::from("Gaming");
     let mut name_type = String::from("Cpu");
@@ -68,6 +69,7 @@ fn main() {
                 std::process::exit(2);
             }
             bus = b.to_string();
+            bus_explicit = true;
         } else if a == "--dry-run" {
             dry_run = true;
         } else if a == "--on" {
@@ -328,6 +330,30 @@ fn main() {
             _ => usage(),
         },
         "led" => match subcommand.as_deref() {
+            Some("status") => {
+                let effective_bus = if bus_explicit {
+                    bus.as_str()
+                } else if sio::Sio::open().is_ok() {
+                    "superio"
+                } else {
+                    "hid"
+                };
+
+                if effective_bus == "superio" {
+                    let mut sio_dev = sio::Sio::open().map_err(sio::SioError::from).unwrap_or_else(|e| {
+                        eprintln!("led status failed: {e}");
+                        std::process::exit(1);
+                    });
+                    let st = sio_dev.read_led_status().unwrap_or_else(|e| {
+                        eprintln!("led status failed: {e}");
+                        std::process::exit(1);
+                    });
+                    emit(&format_superio_status(&st));
+                } else {
+                    let (rgb, mode) = led_state_load().unwrap_or(((0, 0, 0), 1));
+                    emit(&format_hid_status(rgb, mode, true));
+                }
+            }
             Some("list") | None => {
                 let devs = led::scan();
                 let mut text = String::new();
@@ -707,6 +733,33 @@ fn parse_led_state_text(text: &str) -> Option<((u8, u8, u8), u8)> {
     rgb.zip(mode)
 }
 
+fn format_superio_status(st: &sio::SioLedStatus) -> String {
+    format!(
+        "bus=superio rgb_on={} mode={} rgb={:02x}{:02x}{:02x} hdd_on={} reg0=0x{:02x} reg22=0x{:02x}\n",
+        st.is_rgb_on(),
+        st.mode,
+        st.color.0,
+        st.color.1,
+        st.color.2,
+        st.hdd_led_enabled,
+        st.reg0,
+        st.reg22
+    )
+}
+
+fn format_hid_status(rgb: (u8, u8, u8), mode: u8, hdd_on: bool) -> String {
+    let rgb_on = rgb != (0, 0, 0);
+    format!(
+        "bus=hid rgb_on={} mode={} rgb={:02x}{:02x}{:02x} hdd_on={}\n",
+        rgb_on,
+        mode,
+        rgb.0,
+        rgb.1,
+        rgb.2,
+        hdd_on
+    )
+}
+
 #[test]
 fn led_state_parse_roundtrip() {
     assert_eq!(parse_led_state_text("rgb=ff0000\nmode=2\n"), Some(((255, 0, 0), 2)));
@@ -714,6 +767,29 @@ fn led_state_parse_roundtrip() {
     assert_eq!(parse_led_state_text("garbage"), None);
     assert_eq!(parse_led_state_text("rgb=zzzzzz\nmode=0\n"), None);
     assert_eq!(parse_led_state_text("rgb=00ff00\nmode=9\n"), None, "mode>2 drops the stash");
+}
+
+#[test]
+fn led_status_format_matches_spec() {
+    let sio_st = sio::SioLedStatus {
+        engine_enabled: true,
+        sw_control: true,
+        output_enabled: true,
+        mode: 0,
+        color: (0x40, 0x00, 0x00),
+        hdd_led_enabled: true,
+        reg0: 0xa8,
+        reg22: 0x00,
+    };
+    assert_eq!(
+        format_superio_status(&sio_st),
+        "bus=superio rgb_on=true mode=0 rgb=400000 hdd_on=true reg0=0xa8 reg22=0x00\n"
+    );
+
+    assert_eq!(
+        format_hid_status((0x40, 0x00, 0x00), 0, true),
+        "bus=hid rgb_on=true mode=0 rgb=400000 hdd_on=true\n"
+    );
 }
 
 /// Fan curve apply path. Safety order: curve validation first (pure), then

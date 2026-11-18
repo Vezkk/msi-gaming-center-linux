@@ -194,12 +194,14 @@ status_mode() {
 
 usage() { sed -n '2,18p' "$0"; }  # keep in sync with the header above
 
+VERBOSE="${VERBOSE:-0}"
+
 if [ $# -gt 0 ] && [ "$1" = "--cli" ]; then
 	shift
 	is_stale "$CLI_BIN" "$APP/crates" "$APP/Cargo.toml" "$APP/Cargo.lock" && build_cli
 	needs_elev=0
 	for arg in "$@"; do
-		if [ "$arg" = "--allow-writes" ] || [ "$arg" = "probe" ]; then
+		if [ "$arg" = "--allow-writes" ] || [ "$arg" = "probe" ] || [ "$arg" = "status" ] || [ "$arg" = "tach" ] || [ "$arg" = "regs" ]; then
 			needs_elev=1
 			break
 		fi
