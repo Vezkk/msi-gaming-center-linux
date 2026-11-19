@@ -17,7 +17,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: msi-gc <model|sensors|fan-curves|profiles|games|led|fan> [--model=NAME] [--allow-writes] [--mode=N] [--rgb=RRGGBB] [--bus=hid|superio] [--dry-run] [--knob=NAME] [--name-type=T]");
+    eprintln!("usage: msi-gc <model|sensors|fan-curves|profiles|games|led|fan> [--model=NAME] [--allow-writes] [--mode=N] [--rgb=RRGGBB] [--bus=hid|superio] [--dry-run] [--knob=NAME] [--name-type=T] [--custom-points=...] [--curve-file=...] [--preset=...] [--temp=N] [--json]");
     std::process::exit(2);
 }
 
@@ -51,6 +51,11 @@ fn main() {
     let mut poke_reg: Option<u8> = None;
     let mut poke_val: Option<u8> = None;
     let mut hdd: Option<bool> = None;
+    let mut custom_points_str: Option<String> = None;
+    let mut curve_file: Option<String> = None;
+    let mut preset_name: Option<String> = None;
+    let mut eval_temp: Option<i32> = None;
+    let mut format_json = false;
     for a in args {
         if let Some(name) = a.strip_prefix("--model=") {
             model_filter = Some(name.to_string());
@@ -98,7 +103,20 @@ fn main() {
                 eprintln!("bad --flat (0-100)");
                 std::process::exit(2);
             }
-        } else if a == "list" || a == "set" || a == "probe" || a == "poke" || a == "hdd" || a == "status" || a == "apply" || a == "detect" || a == "tach" || a == "regs" || a == "restore" || a == "on" || a == "off" {
+        } else if let Some(p) = a.strip_prefix("--custom-points=") {
+            custom_points_str = Some(p.to_string());
+        } else if let Some(cf) = a.strip_prefix("--curve-file=") {
+            curve_file = Some(cf.to_string());
+        } else if let Some(pr) = a.strip_prefix("--preset=") {
+            preset_name = Some(pr.to_string());
+        } else if let Some(t) = a.strip_prefix("--temp=") {
+            eval_temp = Some(t.parse().unwrap_or_else(|_| {
+                eprintln!("bad --temp");
+                std::process::exit(2);
+            }));
+        } else if a == "--json" || a == "--format=json" {
+            format_json = true;
+        } else if a == "list" || a == "set" || a == "probe" || a == "poke" || a == "hdd" || a == "status" || a == "apply" || a == "detect" || a == "tach" || a == "regs" || a == "restore" || a == "on" || a == "off" || a == "eval" || a == "curve" {
             subcommand = Some(a);
         } else {
             eprintln!("unknown argument: {a}");
@@ -247,7 +265,144 @@ fn main() {
                 emit(&text);
             }
             Some("apply") => {
-                fan_apply(&knob, &name_type, model_filter.as_deref(), allow_writes, dry_run, flat);
+                let custom_pts = if let Some(f) = &curve_file {
+                    let content = std::fs::read_to_string(f).unwrap_or_else(|e| {
+                        eprintln!("failed to read --curve-file {f}: {e}");
+                        std::process::exit(1);
+                    });
+                    if let Ok(c) = fanconfig::FanCurve::from_json(&content) {
+                        Some(c.points)
+                    } else {
+                        Some(fan::parse_custom_points(&content).unwrap_or_else(|e| {
+                            eprintln!("failed to parse curve file points: {e}");
+                            std::process::exit(1);
+                        }))
+                    }
+                } else if let Some(pts_str) = &custom_points_str {
+                    Some(fan::parse_custom_points(pts_str).unwrap_or_else(|e| {
+                        eprintln!("custom points parse failed: {e}");
+                        std::process::exit(1);
+                    }))
+                } else if let Some(pr) = &preset_name {
+                    Some(fan::preset_by_name(pr).unwrap_or_else(|| {
+                        eprintln!("unknown preset: {pr}");
+                        std::process::exit(1);
+                    }).points)
+                } else {
+                    None
+                };
+                fan_apply(&knob, &name_type, model_filter.as_deref(), allow_writes, dry_run, flat, custom_pts.as_deref());
+            }
+            Some("curve") => {
+                let curve = if let Some(pr) = &preset_name {
+                    fan::preset_by_name(pr).unwrap_or_else(|| {
+                        eprintln!("unknown preset: {pr} (available: silent, balanced, performance, fullspeed)");
+                        std::process::exit(1);
+                    })
+                } else if let Some(pts_str) = &custom_points_str {
+                    let pts = fan::parse_custom_points(pts_str).unwrap_or_else(|e| {
+                        eprintln!("custom points parse failed: {e}");
+                        std::process::exit(1);
+                    });
+                    fanconfig::FanCurve {
+                        knob_mode: "Custom".to_string(),
+                        name_type: name_type.clone(),
+                        points: pts,
+                        critical: None,
+                    }
+                } else if let Some(f) = &curve_file {
+                    let content = std::fs::read_to_string(f).unwrap_or_else(|e| {
+                        eprintln!("failed to read --curve-file {f}: {e}");
+                        std::process::exit(1);
+                    });
+                    if let Ok(c) = fanconfig::FanCurve::from_json(&content) {
+                        c
+                    } else {
+                        let pts = fan::parse_custom_points(&content).unwrap_or_else(|e| {
+                            eprintln!("failed to parse curve file points: {e}");
+                            std::process::exit(1);
+                        });
+                        fanconfig::FanCurve {
+                            knob_mode: "Custom".to_string(),
+                            name_type: name_type.clone(),
+                            points: pts,
+                            critical: None,
+                        }
+                    }
+                } else {
+                    let model_name = match &model_filter {
+                        Some(m) => m.clone(),
+                        None => model::detect().map(|m| m.product).unwrap_or_else(|_| "B908".to_string()),
+                    };
+                    let xml = std::fs::read_to_string(fixture("fanconfig.xml")).unwrap_or_default();
+                    let db = fanconfig::parse(&xml).unwrap_or_else(|e| {
+                        eprintln!("fanconfig parse failed: {e}");
+                        std::process::exit(1);
+                    });
+                    fan::find_curve(&db, &model_name, &knob, &name_type)
+                        .map(|(_, c)| c.clone())
+                        .unwrap_or_else(|| {
+                            eprintln!("no {knob}/{name_type} curve found for {model_name}");
+                            std::process::exit(1);
+                        })
+                };
+
+                if format_json {
+                    emit(&format!("{}\n", curve.to_json().unwrap()));
+                } else {
+                    let pts: Vec<String> = curve.points.iter().map(|p| format!("{}C:{}%", p.temperature, p.duty)).collect();
+                    emit(&format!("curve knob={} name_type={} points={}\n", curve.knob_mode, curve.name_type, pts.join(" ")));
+                }
+            }
+            Some("eval") => {
+                let temp = eval_temp.unwrap_or(50);
+                let points = if let Some(pts_str) = &custom_points_str {
+                    fan::parse_custom_points(pts_str).unwrap_or_else(|e| {
+                        eprintln!("custom points parse failed: {e}");
+                        std::process::exit(1);
+                    })
+                } else if let Some(pr) = &preset_name {
+                    fan::preset_by_name(pr).unwrap_or_else(|| {
+                        eprintln!("unknown preset: {pr}");
+                        std::process::exit(1);
+                    }).points
+                } else if let Some(f) = &curve_file {
+                    let content = std::fs::read_to_string(f).unwrap_or_else(|e| {
+                        eprintln!("failed to read --curve-file {f}: {e}");
+                        std::process::exit(1);
+                    });
+                    if let Ok(c) = fanconfig::FanCurve::from_json(&content) {
+                        c.points
+                    } else {
+                        fan::parse_custom_points(&content).unwrap_or_else(|e| {
+                            eprintln!("failed to parse curve file points: {e}");
+                            std::process::exit(1);
+                        })
+                    }
+                } else {
+                    let model_name = match &model_filter {
+                        Some(m) => m.clone(),
+                        None => model::detect().map(|m| m.product).unwrap_or_else(|_| "B908".to_string()),
+                    };
+                    let xml = std::fs::read_to_string(fixture("fanconfig.xml")).unwrap_or_default();
+                    let db = fanconfig::parse(&xml).unwrap_or_else(|e| {
+                        eprintln!("fanconfig parse failed: {e}");
+                        std::process::exit(1);
+                    });
+                    fan::find_curve(&db, &model_name, &knob, &name_type)
+                        .map(|(_, c)| c.points.clone())
+                        .unwrap_or_else(|| {
+                            eprintln!("no {knob}/{name_type} curve found for {model_name}");
+                            std::process::exit(1);
+                        })
+                };
+                let duty = fan::duty_for_temp(&points, temp);
+                let approx_rpm = (duty as f64 / 100.0 * 3000.0).round() as u32;
+                if format_json {
+                    emit(&format!("{{\"temperature\":{temp},\"duty\":{duty},\"approx_rpm\":{approx_rpm}}}\n"));
+                } else {
+                    emit(&format!("temp={temp}C duty={duty}% approx_rpm={approx_rpm}\n"));
+                }
             }
             Some("restore") => {
                 let ch = channel.unwrap_or(1);
@@ -792,11 +947,36 @@ fn led_status_format_matches_spec() {
     );
 }
 
+#[test]
+fn test_fan_curve_presets_and_custom_serialization() {
+    let balanced = fan::preset_balanced();
+    assert_eq!(balanced.knob_mode, "Balanced");
+    assert_eq!(balanced.points.len(), 7);
+
+    let json = balanced.to_json().unwrap();
+    assert!(json.contains("\"knob_mode\": \"Balanced\""));
+    let recovered = fanconfig::FanCurve::from_json(&json).unwrap();
+    assert_eq!(balanced, recovered);
+
+    let custom_pts = fan::parse_custom_points("30:20,50:40,70:60,85:85,95:100").unwrap();
+    assert_eq!(custom_pts.len(), 5);
+    let eval_duty = fan::duty_for_temp(&custom_pts, 60);
+    assert_eq!(eval_duty, 50); // midpoint between (50, 40) and (70, 60)
+}
+
 /// Fan curve apply path. Safety order: curve validation first (pure), then
 /// gate (incl. root), then MSI model match, then driver readiness, then PWM
 /// IO under [`fan::PwmGuard`] (failsafe restore). `--dry-run` prints the
 /// temp→duty→pwm table without any gate, model, or IO requirement.
-fn fan_apply(knob: &str, name_type: &str, model_override: Option<&str>, allow_writes: bool, dry_run: bool, flat: Option<u8>) {
+fn fan_apply(
+    knob: &str,
+    name_type: &str,
+    model_override: Option<&str>,
+    allow_writes: bool,
+    dry_run: bool,
+    flat: Option<u8>,
+    custom_points: Option<&[fanconfig::FanCurvePoint]>,
+) {
     let xml = std::fs::read_to_string(fixture("fanconfig.xml")).unwrap_or_else(|e| {
         eprintln!("cannot read fixture fanconfig.xml: {e}");
         std::process::exit(1);
@@ -805,51 +985,66 @@ fn fan_apply(knob: &str, name_type: &str, model_override: Option<&str>, allow_wr
         eprintln!("fanconfig parse failed: {e}");
         std::process::exit(1);
     });
+    let detected_model = model::detect().map(|m| m.product).ok();
     let model_name = match model_override {
         Some(m) => m.to_string(),
-        None => model::detect()
-            .map(|m| m.product)
-            .unwrap_or_else(|e| {
-                eprintln!("fan apply refused: model detect failed: {e}");
-                std::process::exit(1);
-            }),
+        None => detected_model.clone().unwrap_or_else(|| "B908".to_string()),
     };
-    let (cfg, curve) = fan::find_curve(&db, &model_name, knob, name_type).unwrap_or_else(|| {
-        eprintln!("fan apply failed: no {knob}/{name_type} curve for model {model_name}");
-        std::process::exit(1);
-    });
-    if let Err(e) = fan::validate_curve(&curve.points) {
-        eprintln!("fan apply refused: {e}");
-        std::process::exit(1);
-    }
-    // Hardware channel from FanInfo (B908: Cpu -> Fan1). Control index =
-    // channel (live-evidenced: channel 1 holds the CPU curve).
-    let channel = cfg
-        .infos
-        .iter()
-        .find(|i| i.name_type == name_type)
-        .and_then(|i| i.first_channel())
-        .unwrap_or_else(|| {
-            eprintln!("fan apply failed: no FanInfo channel for {name_type}");
+
+    let (channel, io, curve_points, label) = if let Some(pts) = custom_points {
+        let norm_pts = fan::normalize_to_hardware_points(pts, 7).unwrap_or_else(|e| {
+            eprintln!("fan apply refused: {e}");
             std::process::exit(1);
         });
+        let ch = db
+            .for_model(&model_name)
+            .first()
+            .and_then(|cfg| cfg.infos.iter().find(|i| i.name_type == name_type))
+            .and_then(|i| i.first_channel())
+            .unwrap_or(1);
+        let io_ctrl = db
+            .for_model(&model_name)
+            .first()
+            .map(|c| c.io_controller.as_str())
+            .unwrap_or("NCT6685D");
+        (ch, io_ctrl, norm_pts, format!("{model_name} custom/{name_type}"))
+    } else {
+        let (cfg, curve) = fan::find_curve(&db, &model_name, knob, name_type).unwrap_or_else(|| {
+            eprintln!("fan apply failed: no {knob}/{name_type} curve for model {model_name}");
+            std::process::exit(1);
+        });
+        let norm_pts = fan::normalize_to_hardware_points(&curve.points, 7).unwrap_or_else(|e| {
+            eprintln!("fan apply refused: {e}");
+            std::process::exit(1);
+        });
+        let ch = cfg
+            .infos
+            .iter()
+            .find(|i| i.name_type == name_type)
+            .and_then(|i| i.first_channel())
+            .unwrap_or_else(|| {
+                eprintln!("fan apply failed: no FanInfo channel for {name_type}");
+                std::process::exit(1);
+            });
+        (ch, cfg.io_controller.as_str(), norm_pts, format!("{model_name} {knob}/{name_type}"))
+    };
+
     let ci = fan::control_index(channel);
-    let io = cfg.io_controller.as_str();
     // Chip-scale curve bytes (vendor: Round(duty/100*255)). `--flat=N`
     // overrides every point (synthetic flat curve = effective manual mode).
-    let temps: Vec<u8> = curve.points.iter().map(|p| p.temperature.clamp(0, 255) as u8).collect();
+    let temps: Vec<u8> = curve_points.iter().map(|p| p.temperature.clamp(0, 255) as u8).collect();
     let duties: Vec<u8> = match flat {
-        Some(f) => vec![fan::duty_percent_to_byte(f as i32); curve.points.len()],
-        None => curve.points.iter().map(|p| fan::duty_percent_to_byte(p.duty)).collect(),
+        Some(f) => vec![fan::duty_percent_to_byte(f as i32); curve_points.len()],
+        None => curve_points.iter().map(|p| fan::duty_percent_to_byte(p.duty)).collect(),
     };
     // Live-hardware params (bank 9): tolerance 0, critical 95 (Gaming max;
     // vendor default would be 99 — 95 matches the programmed tables).
     let (tolerance, crit_temp, crit_tol) = (0u8, 95u8, 0u8);
     if dry_run {
         let mut text = if let Some(f) = flat {
-            format!("dry-run fan apply FLAT {f}% {model_name} {knob}/{name_type} io={io} channel={channel} ci={ci} (no hardware touched):\n")
+            format!("dry-run fan apply FLAT {f}% {label} io={io} channel={channel} ci={ci} (no hardware touched):\n")
         } else {
-            format!("dry-run fan apply {model_name} {knob}/{name_type} io={io} channel={channel} ci={ci} (no hardware touched):\n")
+            format!("dry-run fan apply {label} io={io} channel={channel} ci={ci} (no hardware touched):\n")
         };
         for (j, (&t, &d)) in temps.iter().zip(duties.iter()).enumerate() {
             text.push_str(&format!(

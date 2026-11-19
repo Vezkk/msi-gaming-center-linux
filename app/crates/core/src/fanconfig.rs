@@ -7,16 +7,17 @@
 
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
+use serde::{Deserialize, Serialize};
 
 /// One temperature→duty point of a fan curve.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct FanCurvePoint {
     pub temperature: i32,
     pub duty: i32,
 }
 
 /// A named curve, e.g. knobMode "Gaming" for "Cpu".
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct FanCurve {
     pub knob_mode: String,
     pub name_type: String,
@@ -24,8 +25,20 @@ pub struct FanCurve {
     pub critical: Option<FanCurvePoint>,
 }
 
+impl FanCurve {
+    /// Serialize this curve to formatted JSON.
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self)
+    }
+
+    /// Deserialize a curve from JSON.
+    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+}
+
 /// One per-model configuration block.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct FanConfig {
     pub model_name: String,
     pub io_controller: String,
@@ -34,7 +47,7 @@ pub struct FanConfig {
 }
 
 /// Maps a curve class to hardware fan channels, e.g. `Cpu → Fan1`.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct FanInfo {
     pub name_type: String,
     pub index_list: String,
@@ -50,7 +63,7 @@ impl FanInfo {
 }
 
 /// Whole database.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct FanConfigDb {
     pub version: String,
     pub configs: Vec<FanConfig>,
