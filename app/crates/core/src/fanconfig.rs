@@ -8,6 +8,20 @@
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Error during `fanconfig.xml` parsing.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum FanConfigError {
+    #[error("xml error: {0}")]
+    Xml(String),
+}
+
+impl From<quick_xml::Error> for FanConfigError {
+    fn from(err: quick_xml::Error) -> Self {
+        FanConfigError::Xml(err.to_string())
+    }
+}
 
 /// One temperature→duty point of a fan curve.
 #[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
@@ -72,7 +86,10 @@ pub struct FanConfigDb {
 impl FanConfigDb {
     /// All configs matching a model name (exact, case-sensitive like the vendor file).
     pub fn for_model(&self, model: &str) -> Vec<&FanConfig> {
-        self.configs.iter().filter(|c| c.model_name == model).collect()
+        self.configs
+            .iter()
+            .filter(|c| c.model_name == model)
+            .collect()
     }
 
     /// Distinct model names in file order.
@@ -89,7 +106,7 @@ impl FanConfigDb {
 
 /// Parse `fanconfig.xml` from a string. Returns an error on malformed XML;
 /// unknown elements/attributes are ignored.
-pub fn parse(xml: &str) -> Result<FanConfigDb, String> {
+pub fn parse(xml: &str) -> Result<FanConfigDb, FanConfigError> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
     let mut buf = Vec::new();
@@ -102,116 +119,160 @@ pub fn parse(xml: &str) -> Result<FanConfigDb, String> {
 
     loop {
         match reader.read_event_into(&mut buf) {
-            Err(e) => return Err(format!("xml error: {e}")),
+            Err(e) => return Err(FanConfigError::Xml(e.to_string())),
             Ok(Event::Eof) => break,
-            Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
-                match e.name().as_ref() {
-                    b"FanConfigList" => {
-                        for attr in e.attributes().flatten() {
-                            if attr.key.as_ref() == b"version" {
-                                db.version = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                            }
+            Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => match e.name().as_ref() {
+                b"FanConfigList" => {
+                    for attr in e.attributes().flatten() {
+                        if attr.key.as_ref() == b"version" {
+                            db.version = attr
+                                .decode_and_unescape_value(reader.decoder())
+                                .unwrap_or_default()
+                                .into_owned();
                         }
                     }
-                    b"FanConfig" => {
-                        let mut model = String::new();
-                        let mut io = String::new();
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                b"modelName" => {
-                                    model = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                b"ioController" => {
-                                    io = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                _ => {}
-                            }
-                        }
-                        current = Some(FanConfig {
-                            model_name: model,
-                            io_controller: io,
-                            curves: Vec::new(),
-                            infos: Vec::new(),
-                        });
-                    }
-                    b"FanInfo" => {
-                        let mut ntype = String::new();
-                        let mut ilist = String::new();
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                b"nameType" => {
-                                    ntype = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                b"indexList" => {
-                                    ilist = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                _ => {}
-                            }
-                        }
-                        if let Some(cfg) = current.as_mut() {
-                            cfg.infos.push(FanInfo { name_type: ntype, index_list: ilist });
-                        }
-                    }
-                    b"FanCurve" => {
-                        let mut knob = String::new();
-                        let mut ntype = String::new();
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                b"knobMode" => {
-                                    knob = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                b"nameType" => {
-                                    ntype = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().into_owned();
-                                }
-                                _ => {}
-                            }
-                        }
-                        curve = Some(FanCurve {
-                            knob_mode: knob,
-                            name_type: ntype,
-                            points: Vec::new(),
-                            critical: None,
-                        });
-                    }
-                    b"FanCurvePoint" => {
-                        let mut t = 0i32;
-                        let mut d = 0i32;
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                b"temperature" => {
-                                    t = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().parse().unwrap_or(0);
-                                }
-                                b"duty" => {
-                                    d = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().parse().unwrap_or(0);
-                                }
-                                _ => {}
-                            }
-                        }
-                        if let Some(c) = curve.as_mut() {
-                            c.points.push(FanCurvePoint { temperature: t, duty: d });
-                        }
-                    }
-                    b"FanCriticalPoint" => {
-                        let mut t = 0i32;
-                        let mut d = 0i32;
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                b"temperature" => {
-                                    t = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().parse().unwrap_or(0);
-                                }
-                                b"duty" => {
-                                    d = attr.decode_and_unescape_value(reader.decoder()).unwrap_or_default().parse().unwrap_or(0);
-                                }
-                                _ => {}
-                            }
-                        }
-                        if let Some(c) = curve.as_mut() {
-                            c.critical = Some(FanCurvePoint { temperature: t, duty: d });
-                        }
-                    }
-                    _ => {}
                 }
-            }
+                b"FanConfig" => {
+                    let mut model = String::new();
+                    let mut io = String::new();
+                    for attr in e.attributes().flatten() {
+                        match attr.key.as_ref() {
+                            b"modelName" => {
+                                model = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            b"ioController" => {
+                                io = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            _ => {}
+                        }
+                    }
+                    current = Some(FanConfig {
+                        model_name: model,
+                        io_controller: io,
+                        curves: Vec::new(),
+                        infos: Vec::new(),
+                    });
+                }
+                b"FanInfo" => {
+                    let mut ntype = String::new();
+                    let mut ilist = String::new();
+                    for attr in e.attributes().flatten() {
+                        match attr.key.as_ref() {
+                            b"nameType" => {
+                                ntype = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            b"indexList" => {
+                                ilist = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(cfg) = current.as_mut() {
+                        cfg.infos.push(FanInfo {
+                            name_type: ntype,
+                            index_list: ilist,
+                        });
+                    }
+                }
+                b"FanCurve" => {
+                    let mut knob = String::new();
+                    let mut ntype = String::new();
+                    for attr in e.attributes().flatten() {
+                        match attr.key.as_ref() {
+                            b"knobMode" => {
+                                knob = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            b"nameType" => {
+                                ntype = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .into_owned();
+                            }
+                            _ => {}
+                        }
+                    }
+                    curve = Some(FanCurve {
+                        knob_mode: knob,
+                        name_type: ntype,
+                        points: Vec::new(),
+                        critical: None,
+                    });
+                }
+                b"FanCurvePoint" => {
+                    let mut t = 0i32;
+                    let mut d = 0i32;
+                    for attr in e.attributes().flatten() {
+                        match attr.key.as_ref() {
+                            b"temperature" => {
+                                t = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .parse()
+                                    .unwrap_or(0);
+                            }
+                            b"duty" => {
+                                d = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .parse()
+                                    .unwrap_or(0);
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(c) = curve.as_mut() {
+                        c.points.push(FanCurvePoint {
+                            temperature: t,
+                            duty: d,
+                        });
+                    }
+                }
+                b"FanCriticalPoint" => {
+                    let mut t = 0i32;
+                    let mut d = 0i32;
+                    for attr in e.attributes().flatten() {
+                        match attr.key.as_ref() {
+                            b"temperature" => {
+                                t = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .parse()
+                                    .unwrap_or(0);
+                            }
+                            b"duty" => {
+                                d = attr
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .unwrap_or_default()
+                                    .parse()
+                                    .unwrap_or(0);
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(c) = curve.as_mut() {
+                        c.critical = Some(FanCurvePoint {
+                            temperature: t,
+                            duty: d,
+                        });
+                    }
+                }
+                _ => {}
+            },
             Ok(Event::End(ref e)) => match e.name().as_ref() {
                 b"FanCurve" => {
                     if let (Some(cfg), Some(c)) = (current.as_mut(), curve.take()) {
@@ -246,14 +307,24 @@ mod tests {
         assert!(!db.configs.is_empty());
         // Spot-check the well-known B919 block from RE.
         let b919: Vec<_> = db.for_model("B919");
-        assert!(!b919.is_empty(), "expected B919 configs, models: {:?}", db.models());
+        assert!(
+            !b919.is_empty(),
+            "expected B919 configs, models: {:?}",
+            db.models()
+        );
         let gaming_cpu = b919
             .iter()
             .flat_map(|c| &c.curves)
             .find(|c| c.knob_mode == "Gaming" && c.name_type == "Cpu")
             .expect("Gaming/Cpu curve");
         assert!(gaming_cpu.points.len() >= 5);
-        assert_eq!(gaming_cpu.points[0], FanCurvePoint { temperature: 50, duty: 20 });
+        assert_eq!(
+            gaming_cpu.points[0],
+            FanCurvePoint {
+                temperature: 50,
+                duty: 20
+            }
+        );
         assert!(b919.iter().any(|c| c.io_controller == "NCT6685D"));
     }
 
@@ -280,7 +351,8 @@ mod tests {
 
     #[test]
     fn empty_db_parses() {
-        let db = parse(r#"<?xml version="1.0"?><root><FanConfigList version="9"/></root>"#).unwrap();
+        let db =
+            parse(r#"<?xml version="1.0"?><root><FanConfigList version="9"/></root>"#).unwrap();
         assert_eq!(db.version, "9");
         assert!(db.configs.is_empty());
     }

@@ -15,6 +15,7 @@
 use msi_gc_core::safety::{SafetyError, WriteGate};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use thiserror::Error;
 
 /// A known MSI LED controller (RE: msileddll init, mesioctrl SupportDevList).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,9 +27,21 @@ pub struct KnownDevice {
 
 /// Controllers recovered so far.
 pub const KNOWN_DEVICES: &[KnownDevice] = &[
-    KnownDevice { vid: 0x2C42, pid: 0x1205, label: "MCU LED bar (msileddll)" },
-    KnownDevice { vid: 0x0BB4, pid: 0x2C87, label: "Super-IO LED (mesioctrl #1)" },
-    KnownDevice { vid: 0x2833, pid: 0x0031, label: "Super-IO LED (mesioctrl #2)" },
+    KnownDevice {
+        vid: 0x2C42,
+        pid: 0x1205,
+        label: "MCU LED bar (msileddll)",
+    },
+    KnownDevice {
+        vid: 0x0BB4,
+        pid: 0x2C87,
+        label: "Super-IO LED (mesioctrl #1)",
+    },
+    KnownDevice {
+        vid: 0x2833,
+        pid: 0x0031,
+        label: "Super-IO LED (mesioctrl #2)",
+    },
 ];
 
 /// A HID LED controller found on this machine.
@@ -45,7 +58,9 @@ pub struct HidDevice {
 impl HidDevice {
     /// True when this device is one of [`KNOWN_DEVICES`].
     pub fn is_msi_led(&self) -> bool {
-        KNOWN_DEVICES.iter().any(|k| k.vid == self.vid && k.pid == self.pid)
+        KNOWN_DEVICES
+            .iter()
+            .any(|k| k.vid == self.vid && k.pid == self.pid)
     }
 }
 
@@ -89,7 +104,12 @@ pub fn scan_from(base: &Path) -> Vec<HidDevice> {
             }
         }
         if let (Some(vid), Some(pid)) = (vid, pid) {
-            out.push(HidDevice { node: PathBuf::from(format!("/dev/{name}")), vid, pid, name: devname });
+            out.push(HidDevice {
+                node: PathBuf::from(format!("/dev/{name}")),
+                vid,
+                pid,
+                name: devname,
+            });
         }
     }
     out
@@ -118,7 +138,7 @@ pub fn checksum(data: &[u8]) -> u32 {
 }
 
 /// Build the 18-byte send preamble: `72 0E 00 00 00 00 20 00 "HIDC"`
-/// + 32-bit checksum of the first 14 bytes. Bytes 16–17 read as
+/// plus a 32-bit checksum of the first 14 bytes. Bytes 16–17 read as
 /// uninitialized stack in the original; we send zeros (device ignores them —
 /// the checksum only covers bytes 0–13).
 pub fn build_preamble() -> [u8; 18] {
@@ -157,7 +177,10 @@ impl LedController {
     /// device error instead of silently succeeding.
     pub fn set_color(&self, mode: u8, r: u8, g: u8, b: u8) -> Result<(), LedError> {
         self.gate.check("led.apply").map_err(LedError::Safety)?;
-        let node = std::fs::OpenOptions::new().read(true).write(true).open(&self.device.node)?;
+        let node = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.device.node)?;
         let mut node = node;
         node.write_all(&build_preamble())?;
         node.write_all(&build_hid_write(&build_report(mode, r, g, b)))?;
@@ -167,27 +190,12 @@ impl LedController {
 }
 
 /// LED operation failures.
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum LedError {
-    Safety(SafetyError),
-    Io(std::io::Error),
-}
-
-impl std::fmt::Display for LedError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LedError::Safety(e) => write!(f, "{e}"),
-            LedError::Io(e) => write!(f, "device io failed: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for LedError {}
-
-impl From<std::io::Error> for LedError {
-    fn from(e: std::io::Error) -> Self {
-        LedError::Io(e)
-    }
+    #[error("{0}")]
+    Safety(#[from] SafetyError),
+    #[error("device io failed: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 #[cfg(test)]
@@ -228,7 +236,12 @@ mod tests {
     #[test]
     fn writes_blocked_without_gate() {
         let gate = WriteGate::read_only();
-        let dev = HidDevice { node: "/dev/hidraw9".into(), vid: 0x2C42, pid: 0x1205, name: String::new() };
+        let dev = HidDevice {
+            node: "/dev/hidraw9".into(),
+            vid: 0x2C42,
+            pid: 0x1205,
+            name: String::new(),
+        };
         assert!(dev.is_msi_led());
         let ctl = LedController::open(gate, dev);
         match ctl.set_color(1, 255, 0, 0) {
@@ -244,10 +257,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let d0 = base.join("hidraw0").join("device");
         std::fs::create_dir_all(&d0).unwrap();
-        std::fs::write(d0.join("uevent"), "HID_ID=0003:00002C42:00001205\nHID_NAME=MSI LED Bar Controller\n").unwrap();
+        std::fs::write(
+            d0.join("uevent"),
+            "HID_ID=0003:00002C42:00001205\nHID_NAME=MSI LED Bar Controller\n",
+        )
+        .unwrap();
         let d1 = base.join("hidraw1").join("device");
         std::fs::create_dir_all(&d1).unwrap();
-        std::fs::write(d1.join("uevent"), "HID_ID=0003:00001A2C:00004C5E\nHID_NAME=SEMICO USB Keyboard\n").unwrap();
+        std::fs::write(
+            d1.join("uevent"),
+            "HID_ID=0003:00001A2C:00004C5E\nHID_NAME=SEMICO USB Keyboard\n",
+        )
+        .unwrap();
         let devs = scan_from(&base);
         assert_eq!(devs.len(), 2);
         assert!(devs[0].is_msi_led());

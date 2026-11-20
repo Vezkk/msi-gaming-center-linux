@@ -18,6 +18,7 @@
 use msi_gc_core::fanconfig::{FanConfig, FanConfigDb, FanCurve, FanCurvePoint};
 use msi_gc_core::safety::{SafetyError, WriteGate};
 use std::path::{Path, PathBuf};
+use thiserror::Error;
 
 /// Driver + chip presence (read-only).
 #[derive(Debug, PartialEq, Eq)]
@@ -36,7 +37,8 @@ impl DriverStatus {
 /// names for `nct`.
 pub fn driver_status() -> DriverStatus {
     let hwmon = Path::new("/sys/class/hwmon");
-    let loaded = Path::new("/sys/module/nct6775").is_dir() || Path::new("/sys/module/nct6683").is_dir();
+    let loaded =
+        Path::new("/sys/module/nct6775").is_dir() || Path::new("/sys/module/nct6683").is_dir();
     driver_status_inner(loaded, hwmon)
 }
 
@@ -59,29 +61,31 @@ fn driver_status_inner(loaded: bool, hwmon: &Path) -> DriverStatus {
             }
         }
     }
-    DriverStatus { module_loaded: loaded, nct_chips: chips }
+    DriverStatus {
+        module_loaded: loaded,
+        nct_chips: chips,
+    }
 }
 
 /// Curve problems that refuse an apply before any hardware is touched.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum CurveError {
+    #[error("curve has no points")]
     Empty,
+    #[error("curve temperatures must ascend strictly")]
     TempsNotAscending,
+    #[error("curve duty {0} out of range 0-100")]
     DutyOutOfRange(i32),
+    #[error("curve temperature {0} out of range 0-120")]
     TempOutOfRange(i32),
+    #[error("invalid point format '{0}'; expected Temp:Duty (e.g. 50:40)")]
     InvalidPointFormat(String),
-}
-
-impl std::fmt::Display for CurveError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            CurveError::Empty => write!(f, "curve has no points"),
-            CurveError::TempsNotAscending => write!(f, "curve temperatures must ascend strictly"),
-            CurveError::DutyOutOfRange(d) => write!(f, "curve duty {d} out of range 0-100"),
-            CurveError::TempOutOfRange(t) => write!(f, "curve temperature {t} out of range 0-120"),
-            CurveError::InvalidPointFormat(p) => write!(f, "invalid point format '{p}'; expected Temp:Duty (e.g. 50:40)"),
-        }
-    }
+    #[error("thermal safety violation: at temperature {temp}°C duty must be >= {min_duty}% (got {actual_duty}%)")]
+    ThermalSafetyViolation {
+        temp: i32,
+        min_duty: i32,
+        actual_duty: i32,
+    },
 }
 
 /// Parse a custom point list string, e.g. "30:20,50:40,70:60,85:85,95:100" or "30C:20% 50C:40%".
@@ -93,22 +97,32 @@ pub fn parse_custom_points(s: &str) -> Result<Vec<FanCurvePoint>, CurveError> {
     let mut points = Vec::new();
     for token in s.split([',', ';', ' ']).filter(|t| !t.trim().is_empty()) {
         let clean = token.trim();
-        let delim = clean.find(':').or_else(|| clean.find('@')).or_else(|| clean.find('/'));
+        let delim = clean
+            .find(':')
+            .or_else(|| clean.find('@'))
+            .or_else(|| clean.find('/'));
         let Some(idx) = delim else {
             return Err(CurveError::InvalidPointFormat(clean.to_string()));
         };
         let (temp_s, duty_s) = (&clean[..idx], &clean[idx + 1..]);
         let temp_str = temp_s.trim().trim_end_matches(['c', 'C', '°']);
         let duty_str = duty_s.trim().trim_end_matches(['%', 'p', 'P']);
-        let temp: i32 = temp_str.parse().map_err(|_| CurveError::InvalidPointFormat(clean.to_string()))?;
-        let duty: i32 = duty_str.parse().map_err(|_| CurveError::InvalidPointFormat(clean.to_string()))?;
+        let temp: i32 = temp_str
+            .parse()
+            .map_err(|_| CurveError::InvalidPointFormat(clean.to_string()))?;
+        let duty: i32 = duty_str
+            .parse()
+            .map_err(|_| CurveError::InvalidPointFormat(clean.to_string()))?;
         if !(0..=120).contains(&temp) {
             return Err(CurveError::TempOutOfRange(temp));
         }
         if !(0..=100).contains(&duty) {
             return Err(CurveError::DutyOutOfRange(duty));
         }
-        points.push(FanCurvePoint { temperature: temp, duty });
+        points.push(FanCurvePoint {
+            temperature: temp,
+            duty,
+        });
     }
     validate_curve(&points)?;
     Ok(points)
@@ -120,15 +134,39 @@ pub fn preset_silent() -> FanCurve {
         knob_mode: "Silent".to_string(),
         name_type: "Cpu".to_string(),
         points: vec![
-            FanCurvePoint { temperature: 0, duty: 0 },
-            FanCurvePoint { temperature: 40, duty: 0 },
-            FanCurvePoint { temperature: 55, duty: 15 },
-            FanCurvePoint { temperature: 65, duty: 25 },
-            FanCurvePoint { temperature: 75, duty: 45 },
-            FanCurvePoint { temperature: 85, duty: 65 },
-            FanCurvePoint { temperature: 95, duty: 100 },
+            FanCurvePoint {
+                temperature: 0,
+                duty: 0,
+            },
+            FanCurvePoint {
+                temperature: 40,
+                duty: 0,
+            },
+            FanCurvePoint {
+                temperature: 55,
+                duty: 15,
+            },
+            FanCurvePoint {
+                temperature: 65,
+                duty: 25,
+            },
+            FanCurvePoint {
+                temperature: 75,
+                duty: 45,
+            },
+            FanCurvePoint {
+                temperature: 85,
+                duty: 65,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100,
+            },
         ],
-        critical: Some(FanCurvePoint { temperature: 99, duty: 100 }),
+        critical: Some(FanCurvePoint {
+            temperature: 99,
+            duty: 100,
+        }),
     }
 }
 
@@ -137,15 +175,39 @@ pub fn preset_balanced() -> FanCurve {
         knob_mode: "Balanced".to_string(),
         name_type: "Cpu".to_string(),
         points: vec![
-            FanCurvePoint { temperature: 0, duty: 20 },
-            FanCurvePoint { temperature: 35, duty: 25 },
-            FanCurvePoint { temperature: 50, duty: 35 },
-            FanCurvePoint { temperature: 65, duty: 50 },
-            FanCurvePoint { temperature: 75, duty: 65 },
-            FanCurvePoint { temperature: 85, duty: 85 },
-            FanCurvePoint { temperature: 95, duty: 100 },
+            FanCurvePoint {
+                temperature: 0,
+                duty: 20,
+            },
+            FanCurvePoint {
+                temperature: 35,
+                duty: 25,
+            },
+            FanCurvePoint {
+                temperature: 50,
+                duty: 35,
+            },
+            FanCurvePoint {
+                temperature: 65,
+                duty: 50,
+            },
+            FanCurvePoint {
+                temperature: 75,
+                duty: 65,
+            },
+            FanCurvePoint {
+                temperature: 85,
+                duty: 85,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100,
+            },
         ],
-        critical: Some(FanCurvePoint { temperature: 98, duty: 100 }),
+        critical: Some(FanCurvePoint {
+            temperature: 98,
+            duty: 100,
+        }),
     }
 }
 
@@ -154,15 +216,39 @@ pub fn preset_performance() -> FanCurve {
         knob_mode: "Performance".to_string(),
         name_type: "Cpu".to_string(),
         points: vec![
-            FanCurvePoint { temperature: 0, duty: 30 },
-            FanCurvePoint { temperature: 35, duty: 40 },
-            FanCurvePoint { temperature: 50, duty: 55 },
-            FanCurvePoint { temperature: 65, duty: 70 },
-            FanCurvePoint { temperature: 75, duty: 85 },
-            FanCurvePoint { temperature: 85, duty: 100 },
-            FanCurvePoint { temperature: 95, duty: 100 },
+            FanCurvePoint {
+                temperature: 0,
+                duty: 30,
+            },
+            FanCurvePoint {
+                temperature: 35,
+                duty: 40,
+            },
+            FanCurvePoint {
+                temperature: 50,
+                duty: 55,
+            },
+            FanCurvePoint {
+                temperature: 65,
+                duty: 70,
+            },
+            FanCurvePoint {
+                temperature: 75,
+                duty: 85,
+            },
+            FanCurvePoint {
+                temperature: 85,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100,
+            },
         ],
-        critical: Some(FanCurvePoint { temperature: 95, duty: 100 }),
+        critical: Some(FanCurvePoint {
+            temperature: 95,
+            duty: 100,
+        }),
     }
 }
 
@@ -171,15 +257,39 @@ pub fn preset_full_speed() -> FanCurve {
         knob_mode: "FullSpeed".to_string(),
         name_type: "Cpu".to_string(),
         points: vec![
-            FanCurvePoint { temperature: 0, duty: 100 },
-            FanCurvePoint { temperature: 20, duty: 100 },
-            FanCurvePoint { temperature: 40, duty: 100 },
-            FanCurvePoint { temperature: 60, duty: 100 },
-            FanCurvePoint { temperature: 75, duty: 100 },
-            FanCurvePoint { temperature: 85, duty: 100 },
-            FanCurvePoint { temperature: 95, duty: 100 },
+            FanCurvePoint {
+                temperature: 0,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 20,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 40,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 60,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 75,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 85,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100,
+            },
         ],
-        critical: Some(FanCurvePoint { temperature: 100, duty: 100 }),
+        critical: Some(FanCurvePoint {
+            temperature: 100,
+            duty: 100,
+        }),
     }
 }
 
@@ -210,6 +320,52 @@ pub fn validate_curve(points: &[FanCurvePoint]) -> Result<(), CurveError> {
             return Err(CurveError::DutyOutOfRange(p.duty));
         }
     }
+    Ok(())
+}
+
+/// Validate thermal safety invariants:
+/// Protect hardware from dangerous overheat conditions.
+/// For temperatures >= 95°C, fan duty must not be dangerously low (must be >= 30%).
+/// For temperatures >= 100°C, fan duty must be >= 50%.
+/// Also evaluates interpolated duties at 95°C and 100°C to ensure curves cannot
+/// sneak low duties through gaps or early endpoints.
+pub fn check_thermal_safety(points: &[FanCurvePoint]) -> Result<(), CurveError> {
+    for p in points {
+        if p.temperature >= 100 && p.duty < 50 {
+            return Err(CurveError::ThermalSafetyViolation {
+                temp: p.temperature,
+                min_duty: 50,
+                actual_duty: p.duty,
+            });
+        }
+        if p.temperature >= 95 && p.duty < 30 {
+            return Err(CurveError::ThermalSafetyViolation {
+                temp: p.temperature,
+                min_duty: 30,
+                actual_duty: p.duty,
+            });
+        }
+    }
+
+    if !points.is_empty() {
+        let duty_95 = duty_for_temp(points, 95) as i32;
+        if duty_95 < 30 {
+            return Err(CurveError::ThermalSafetyViolation {
+                temp: 95,
+                min_duty: 30,
+                actual_duty: duty_95,
+            });
+        }
+        let duty_100 = duty_for_temp(points, 100) as i32;
+        if duty_100 < 50 {
+            return Err(CurveError::ThermalSafetyViolation {
+                temp: 100,
+                min_duty: 50,
+                actual_duty: duty_100,
+            });
+        }
+    }
+
     Ok(())
 }
 
@@ -247,18 +403,54 @@ pub fn normalize_to_hardware_points(
             if best_gap >= 2 {
                 let mid_t = (res[best_idx].temperature + res[best_idx + 1].temperature) / 2;
                 let mid_d = duty_for_temp(points, mid_t) as i32;
-                res.insert(best_idx + 1, FanCurvePoint { temperature: mid_t, duty: mid_d });
+                res.insert(
+                    best_idx + 1,
+                    FanCurvePoint {
+                        temperature: mid_t,
+                        duty: mid_d,
+                    },
+                );
             } else {
                 let last = res.last().unwrap();
                 if last.temperature < 100 {
                     let next_t = (last.temperature + 1).min(100);
                     let d = duty_for_temp(points, next_t) as i32;
-                    res.push(FanCurvePoint { temperature: next_t, duty: d });
-                } else {
+                    res.push(FanCurvePoint {
+                        temperature: next_t,
+                        duty: d,
+                    });
+                } else if res.first().unwrap().temperature > 0 {
                     let first = res.first().unwrap();
                     let prev_t = (first.temperature - 1).max(0);
                     let d = duty_for_temp(points, prev_t) as i32;
-                    res.insert(0, FanCurvePoint { temperature: prev_t, duty: d });
+                    res.insert(
+                        0,
+                        FanCurvePoint {
+                            temperature: prev_t,
+                            duty: d,
+                        },
+                    );
+                } else {
+                    // Fallback when both endpoints are 0 and 100
+                    let mut inserted = false;
+                    for j in 0..res.len() - 1 {
+                        if res[j + 1].temperature > res[j].temperature + 1 {
+                            let mid_t = (res[j].temperature + res[j + 1].temperature) / 2;
+                            let d = duty_for_temp(points, mid_t) as i32;
+                            res.insert(
+                                j + 1,
+                                FanCurvePoint {
+                                    temperature: mid_t,
+                                    duty: d,
+                                },
+                            );
+                            inserted = true;
+                            break;
+                        }
+                    }
+                    if !inserted {
+                        break;
+                    }
                 }
             }
         }
@@ -269,9 +461,8 @@ pub fn normalize_to_hardware_points(
     // points.len() > target_count
     let orig_min = points.first().unwrap().temperature;
     let orig_max = points.last().unwrap().temperature;
-    let span = (orig_max - orig_min).max(target_count as i32 - 1);
-    let min_t = orig_min.min(100 - span).max(0);
-    let max_t = min_t + span;
+    let min_t = orig_min;
+    let max_t = orig_max.max(min_t + target_count as i32 - 1);
     let mut res = Vec::with_capacity(target_count);
     for i in 0..target_count {
         let t = min_t + ((i as i64 * (max_t - min_t) as i64) / (target_count as i64 - 1)) as i32;
@@ -286,7 +477,10 @@ pub fn normalize_to_hardware_points(
         } else {
             t
         };
-        res.push(FanCurvePoint { temperature: safe_t, duty: d });
+        res.push(FanCurvePoint {
+            temperature: safe_t,
+            duty: d,
+        });
     }
     validate_curve(&res)?;
     Ok(res)
@@ -429,7 +623,10 @@ pub fn find_pwm_outputs(hwmon: &Path) -> Vec<PwmOutput> {
                 .filter(|r| !r.contains('_') && !r.is_empty())
             {
                 if let Ok(index) = idx.parse::<u32>() {
-                    out.push(PwmOutput { chip_dir: dir.clone(), index });
+                    out.push(PwmOutput {
+                        chip_dir: dir.clone(),
+                        index,
+                    });
                 }
             }
         }
@@ -470,7 +667,11 @@ impl PwmGuard {
             // Order matters: enable-manual first so the value write takes effect.
             std::fs::write(&enable_path, "1")?;
             std::fs::write(&value_path, pwm.to_string())?;
-            saved.push(SavedPwm { output, enable, value });
+            saved.push(SavedPwm {
+                output,
+                enable,
+                value,
+            });
         }
         Ok(PwmGuard { saved })
     }
@@ -478,7 +679,10 @@ impl PwmGuard {
     /// Restore saved (`enable`, `value`) pairs. Value first, then mode.
     pub fn restore(&self) -> std::io::Result<()> {
         for s in &self.saved {
-            let enable_path = s.output.chip_dir.join(format!("pwm{}_enable", s.output.index));
+            let enable_path = s
+                .output
+                .chip_dir
+                .join(format!("pwm{}_enable", s.output.index));
             let value_path = s.output.chip_dir.join(format!("pwm{}", s.output.index));
             std::fs::write(&value_path, &s.value)?;
             std::fs::write(&enable_path, &s.enable)?;
@@ -487,7 +691,10 @@ impl PwmGuard {
     }
 
     pub fn outputs(&self) -> Vec<(PathBuf, u32)> {
-        self.saved.iter().map(|s| (s.output.chip_dir.clone(), s.output.index)).collect()
+        self.saved
+            .iter()
+            .map(|s| (s.output.chip_dir.clone(), s.output.index))
+            .collect()
     }
 }
 
@@ -503,7 +710,11 @@ pub enum FanError {
     Safety(SafetyError),
     Curve(CurveError),
     NoPwmOutputs,
-    NoSuchCurve { model: String, knob: String, name_type: String },
+    NoSuchCurve {
+        model: String,
+        knob: String,
+        name_type: String,
+    },
     DriverNotReady,
     Io(std::io::Error),
 }
@@ -514,8 +725,15 @@ impl std::fmt::Display for FanError {
             FanError::Safety(e) => write!(f, "{e}"),
             FanError::Curve(e) => write!(f, "invalid fan curve: {e}"),
             FanError::NoPwmOutputs => write!(f, "no pwmN outputs under hwmon (is nct6775 bound?)"),
-            FanError::NoSuchCurve { model, knob, name_type } => {
-                write!(f, "no {knob}/{name_type} curve for model {model} in fanconfig.xml")
+            FanError::NoSuchCurve {
+                model,
+                knob,
+                name_type,
+            } => {
+                write!(
+                    f,
+                    "no {knob}/{name_type} curve for model {model} in fanconfig.xml"
+                )
             }
             FanError::DriverNotReady => write!(
                 f,
@@ -545,7 +763,13 @@ mod tests {
     use super::*;
 
     fn pts(pairs: &[(i32, i32)]) -> Vec<FanCurvePoint> {
-        pairs.iter().map(|&(t, d)| FanCurvePoint { temperature: t, duty: d }).collect()
+        pairs
+            .iter()
+            .map(|&(t, d)| FanCurvePoint {
+                temperature: t,
+                duty: d,
+            })
+            .collect()
     }
 
     #[test]
@@ -601,7 +825,10 @@ mod tests {
     #[test]
     fn model_candidates_bridge_dmi_to_vendor_keys() {
         let c = model_candidates("B250 Gaming Nightblade MI3 (MS-B908)");
-        assert_eq!(c, vec!["B250 Gaming Nightblade MI3 (MS-B908)", "MS-B908", "B908"]);
+        assert_eq!(
+            c,
+            vec!["B250 Gaming Nightblade MI3 (MS-B908)", "MS-B908", "B908"]
+        );
         assert_eq!(model_candidates("B908"), vec!["B908"]);
     }
 
@@ -646,13 +873,31 @@ mod tests {
     fn parse_custom_points_valid_and_invalid() {
         let pts = parse_custom_points("30:20,50:40,70:60,85:85,95:100").unwrap();
         assert_eq!(pts.len(), 5);
-        assert_eq!(pts[0], FanCurvePoint { temperature: 30, duty: 20 });
-        assert_eq!(pts[4], FanCurvePoint { temperature: 95, duty: 100 });
+        assert_eq!(
+            pts[0],
+            FanCurvePoint {
+                temperature: 30,
+                duty: 20
+            }
+        );
+        assert_eq!(
+            pts[4],
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100
+            }
+        );
 
         // Tolerates units and mixed delimiters
         let pts2 = parse_custom_points("30C:20% 50°C:40% 70@60").unwrap();
         assert_eq!(pts2.len(), 3);
-        assert_eq!(pts2[1], FanCurvePoint { temperature: 50, duty: 40 });
+        assert_eq!(
+            pts2[1],
+            FanCurvePoint {
+                temperature: 50,
+                duty: 40
+            }
+        );
 
         // Rejects non-ascending
         assert_eq!(
@@ -681,9 +926,18 @@ mod tests {
 
     #[test]
     fn presets_validate_cleanly() {
-        for preset in [preset_silent(), preset_balanced(), preset_performance(), preset_full_speed()] {
+        for preset in [
+            preset_silent(),
+            preset_balanced(),
+            preset_performance(),
+            preset_full_speed(),
+        ] {
             validate_curve(&preset.points).unwrap();
-            assert_eq!(preset.points.len(), 7, "presets must have exactly 7 hardware points");
+            assert_eq!(
+                preset.points.len(),
+                7,
+                "presets must have exactly 7 hardware points"
+            );
             let json = preset.to_json().unwrap();
             let de = FanCurve::from_json(&json).unwrap();
             assert_eq!(preset, de);
@@ -698,7 +952,16 @@ mod tests {
     #[test]
     fn normalize_curves_to_7_hardware_points() {
         // 2 points (e.g. flat full speed)
-        let two_pts = vec![FanCurvePoint { temperature: 0, duty: 100 }, FanCurvePoint { temperature: 100, duty: 100 }];
+        let two_pts = vec![
+            FanCurvePoint {
+                temperature: 0,
+                duty: 100,
+            },
+            FanCurvePoint {
+                temperature: 100,
+                duty: 100,
+            },
+        ];
         let norm2 = normalize_to_hardware_points(&two_pts, 7).unwrap();
         assert_eq!(norm2.len(), 7);
         validate_curve(&norm2).unwrap();
@@ -708,10 +971,22 @@ mod tests {
 
         // 4 points
         let four_pts = vec![
-            FanCurvePoint { temperature: 0, duty: 20 },
-            FanCurvePoint { temperature: 50, duty: 40 },
-            FanCurvePoint { temperature: 80, duty: 70 },
-            FanCurvePoint { temperature: 95, duty: 100 },
+            FanCurvePoint {
+                temperature: 0,
+                duty: 20,
+            },
+            FanCurvePoint {
+                temperature: 50,
+                duty: 40,
+            },
+            FanCurvePoint {
+                temperature: 80,
+                duty: 70,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 100,
+            },
         ];
         let norm4 = normalize_to_hardware_points(&four_pts, 7).unwrap();
         assert_eq!(norm4.len(), 7);
@@ -723,7 +998,12 @@ mod tests {
         assert_eq!(norm7, seven_pts);
 
         // 9 points downsampled to 7
-        let nine_pts: Vec<FanCurvePoint> = (0..9).map(|i| FanCurvePoint { temperature: i * 10, duty: i * 10 }).collect();
+        let nine_pts: Vec<FanCurvePoint> = (0..9)
+            .map(|i| FanCurvePoint {
+                temperature: i * 10,
+                duty: i * 10,
+            })
+            .collect();
         let norm9 = normalize_to_hardware_points(&nine_pts, 7).unwrap();
         assert_eq!(norm9.len(), 7);
         validate_curve(&norm9).unwrap();
@@ -749,7 +1029,10 @@ mod tests {
                 assert_eq!(std::fs::read_to_string(chip.join("pwm1")).unwrap(), "100");
                 guard.restore().unwrap();
                 assert_eq!(std::fs::read_to_string(chip.join("pwm1")).unwrap(), "150\n");
-                assert_eq!(std::fs::read_to_string(chip.join("pwm1_enable")).unwrap(), "2\n");
+                assert_eq!(
+                    std::fs::read_to_string(chip.join("pwm1_enable")).unwrap(),
+                    "2\n"
+                );
             }
             Err(SafetyError::RequiresRoot) => {
                 // Non-root CI: apply must refuse with RequiresRoot.
@@ -758,8 +1041,67 @@ mod tests {
                     FanError::Safety(SafetyError::RequiresRoot)
                 ));
             }
-            Err(SafetyError::WritesDisabled) => panic!("opened gate must not report WritesDisabled"),
+            Err(SafetyError::WritesDisabled) => {
+                panic!("opened gate must not report WritesDisabled")
+            }
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn thermal_safety_checks_high_temp_limits() {
+        let safe = vec![
+            FanCurvePoint {
+                temperature: 30,
+                duty: 20,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 40,
+            },
+            FanCurvePoint {
+                temperature: 100,
+                duty: 75,
+            },
+        ];
+        assert!(check_thermal_safety(&safe).is_ok());
+
+        let unsafe_95 = vec![
+            FanCurvePoint {
+                temperature: 30,
+                duty: 20,
+            },
+            FanCurvePoint {
+                temperature: 95,
+                duty: 10,
+            },
+        ];
+        assert!(matches!(
+            check_thermal_safety(&unsafe_95),
+            Err(CurveError::ThermalSafetyViolation {
+                temp: 95,
+                min_duty: 30,
+                actual_duty: 10
+            })
+        ));
+
+        let unsafe_100 = vec![
+            FanCurvePoint {
+                temperature: 30,
+                duty: 20,
+            },
+            FanCurvePoint {
+                temperature: 100,
+                duty: 40,
+            },
+        ];
+        assert!(matches!(
+            check_thermal_safety(&unsafe_100),
+            Err(CurveError::ThermalSafetyViolation {
+                temp: 100,
+                min_duty: 50,
+                actual_duty: 40
+            })
+        ));
     }
 }

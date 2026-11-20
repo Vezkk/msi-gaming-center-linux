@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  test:
+    name: Build & Test Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install System Dependencies (Qt6 & OpenGL)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev xvfb
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app -> target
+
+      - name: Check Rust Code Formatting
+        run: cd app && cargo fmt -- --check
+
+      - name: Lint with Clippy (-D warnings)
+        run: cd app && cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust Workspace Tests
+        run: cd app && cargo test --workspace --verbose
+
+      - name: Build C++ Qt GUI
+        run: |
+          mkdir -p app/gui/build
+          cd app/gui/build
+          qmake6 ../msi-gc-gui.pro
+          make -j$(nproc)
+
+      - name: Build C++ Qt Tray
+        run: |
+          cd app/tray
+          qmake6 msi-gc-tray.pro
+          make -j$(nproc)
+
+      - name: Run C++ QTest Suite
+        run: |
+          cd app/gui/tests
+          qmake6 tests.pro
+          make -j$(nproc)
+          QT_QPA_PLATFORM=offscreen ./tst_gui
+
+      - name: Run Qt GUI Headless Selftest & Smoke
+        run: |
+          QT_QPA_PLATFORM=offscreen app/gui/build/msi-gc-gui --selftest
+          QT_QPA_PLATFORM=offscreen app/gui/build/msi-gc-gui --smoke

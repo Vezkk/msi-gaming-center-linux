@@ -4,29 +4,18 @@
 //! only as root. Fan/LED/OC apply paths are stubbed in v1 and return
 //! [`SafetyError::WritesDisabled`] unless the gate is opened.
 
-use std::fmt;
+use thiserror::Error;
 
 /// Why a write was refused.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq, Eq, Clone)]
 pub enum SafetyError {
     /// Writes were not explicitly enabled for this session.
+    #[error("refused: hardware writes are disabled (read-only mode)")]
     WritesDisabled,
     /// The operation needs root (euid 0) and we are not root.
+    #[error("refused: this operation requires root")]
     RequiresRoot,
 }
-
-impl fmt::Display for SafetyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SafetyError::WritesDisabled => {
-                write!(f, "refused: hardware writes are disabled (read-only mode)")
-            }
-            SafetyError::RequiresRoot => write!(f, "refused: this operation requires root"),
-        }
-    }
-}
-
-impl std::error::Error for SafetyError {}
 
 /// Gate for privileged hardware writes. Clone is cheap and copies the policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +26,9 @@ pub struct WriteGate {
 impl WriteGate {
     /// Default policy: read-only, all writes refused.
     pub fn read_only() -> Self {
-        WriteGate { allow_writes: false }
+        WriteGate {
+            allow_writes: false,
+        }
     }
 
     /// Explicitly open or close the gate. Opening still requires root at
@@ -142,7 +133,9 @@ mod tests {
         match gate.check("fan.apply") {
             Ok(()) => assert!(is_root() || has_cap_sys_rawio()),
             Err(SafetyError::RequiresRoot) => assert!(!is_root() && !has_cap_sys_rawio()),
-            Err(SafetyError::WritesDisabled) => panic!("opened gate must not report WritesDisabled"),
+            Err(SafetyError::WritesDisabled) => {
+                panic!("opened gate must not report WritesDisabled")
+            }
         }
     }
 

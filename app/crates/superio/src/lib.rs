@@ -11,7 +11,66 @@
 use msi_gc_core::safety::{SafetyError, WriteGate};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::os::unix::io::AsRawFd;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+/// RAII lock guard for cross-process hardware port access synchronization.
+#[derive(Debug)]
+pub struct HardwareLock {
+    file: std::fs::File,
+}
+
+impl HardwareLock {
+    /// Acquire an exclusive lock on the hardware lock file.
+    /// Checks `MSI_GC_LOCK_FILE` environment variable first, then tries
+    /// `/run/lock/msi-gc-superio.lock`, falling back to `/tmp/msi-gc-superio.lock`.
+    pub fn acquire() -> std::io::Result<Self> {
+        let env_path = std::env::var_os("MSI_GC_LOCK_FILE").map(PathBuf::from);
+        let candidate_paths: Vec<PathBuf> = if let Some(p) = env_path {
+            vec![p]
+        } else {
+            vec![
+                PathBuf::from("/run/lock/msi-gc-superio.lock"),
+                PathBuf::from("/tmp/msi-gc-superio.lock"),
+            ]
+        };
+
+        let mut last_err = None;
+        for path in &candidate_paths {
+            match std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(path)
+            {
+                Ok(file) => {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = file.set_permissions(std::fs::Permissions::from_mode(0o666));
+
+                    let fd = file.as_raw_fd();
+                    let ret = unsafe { libc::flock(fd, libc::LOCK_EX) };
+                    if ret != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    return Ok(HardwareLock { file });
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| std::io::Error::other("unable to acquire hardware lock")))
+    }
+}
+
+impl Drop for HardwareLock {
+    fn drop(&mut self) {
+        let fd = self.file.as_raw_fd();
+        let _ = unsafe { libc::flock(fd, libc::LOCK_UN) };
+    }
+}
 
 /// Super-IO chip identity from config space (read-only detect).
 #[derive(Debug, PartialEq, Eq)]
@@ -84,21 +143,40 @@ impl SioLedStatus {
     }
 }
 
+/// Parameters for programming a hardware SmartFan curve slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmartFanConfig<'a> {
+    pub ci: u8,
+    pub temps: &'a [u8],
+    pub duties: &'a [u8],
+    pub tolerance: u8,
+    pub crit_temp: u8,
+    pub crit_tol: u8,
+}
+
 /// An opened Super-IO port handle (`/dev/port`).
 pub struct Sio {
     file: File,
+    _lock: Option<HardwareLock>,
 }
 
 impl Sio {
     /// Open `/dev/port`. Fails without root (permission denied from the OS).
+    /// Acquires an exclusive `HardwareLock` to prevent concurrent cross-process register interleaving.
     pub fn open() -> std::io::Result<Self> {
-        Self::open_path(Path::new("/dev/port"))
+        let lock = HardwareLock::acquire()?;
+        let mut sio = Self::open_path(Path::new("/dev/port"))?;
+        sio._lock = Some(lock);
+        Ok(sio)
     }
 
     /// Same as [`open`] with an explicit node (for tests).
     pub fn open_path(node: &Path) -> std::io::Result<Self> {
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(node)?;
-        Ok(Sio { file })
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(node)?;
+        Ok(Sio { file, _lock: None })
     }
 
     fn outb(&mut self, port: u64, val: u8) -> std::io::Result<()> {
@@ -184,7 +262,13 @@ impl Sio {
     }
 
     /// Write one register in an explicit bank. Requires [`WriteGate`].
-    pub fn write_bank_reg(&mut self, gate: WriteGate, bank: u8, reg: u8, val: u8) -> Result<(), SioError> {
+    pub fn write_bank_reg(
+        &mut self,
+        gate: WriteGate,
+        bank: u8,
+        reg: u8,
+        val: u8,
+    ) -> Result<(), SioError> {
         gate.check("fan.smartfan.write").map_err(SioError::Safety)?;
         self.select_bank(bank).map_err(SioError::Io)?;
         self.outb(PORT_INDEX, reg).map_err(SioError::Io)?;
@@ -205,7 +289,10 @@ impl Sio {
 
     /// Bank-11 duty register for control `ci`, point `j`.
     pub fn smartfan_duty_reg(ci: u8, j: u8) -> u8 {
-        Self::SMARTFAN_STRIDE.wrapping_mul(ci).wrapping_add(8).wrapping_add(2 * j)
+        Self::SMARTFAN_STRIDE
+            .wrapping_mul(ci)
+            .wrapping_add(8)
+            .wrapping_add(2 * j)
     }
 
     /// Bank-9 temperature-tolerance register for control `ci`.
@@ -236,13 +323,16 @@ impl Sio {
     pub fn smartfan_program(
         &mut self,
         gate: WriteGate,
-        ci: u8,
-        temps: &[u8],
-        duties: &[u8],
-        tolerance: u8,
-        crit_temp: u8,
-        crit_tol: u8,
+        cfg: &SmartFanConfig<'_>,
     ) -> Result<SmartFanStatus, SioError> {
+        let (ci, temps, duties, tolerance, crit_temp, crit_tol) = (
+            cfg.ci,
+            cfg.temps,
+            cfg.duties,
+            cfg.tolerance,
+            cfg.crit_temp,
+            cfg.crit_tol,
+        );
         // Pure validation before gate or IO.
         if temps.len() != duties.len() || temps.is_empty() || temps.len() > 8 {
             return Err(SioError::BadCurve(temps.len(), duties.len()));
@@ -252,14 +342,20 @@ impl Sio {
         // Bank-11 curve tables.
         for (j, (&t, &d)) in temps.iter().zip(duties.iter()).enumerate() {
             let j = j as u8;
-            self.bank_write(11, Self::smartfan_temp_reg(ci, j), t).map_err(SioError::Io)?;
-            self.bank_write(11, Self::smartfan_duty_reg(ci, j), d).map_err(SioError::Io)?;
+            self.bank_write(11, Self::smartfan_temp_reg(ci, j), t)
+                .map_err(SioError::Io)?;
+            self.bank_write(11, Self::smartfan_duty_reg(ci, j), d)
+                .map_err(SioError::Io)?;
         }
         // Bank-9 params.
-        self.bank_write(9, Self::smartfan_tol_reg(ci), tolerance).map_err(SioError::Io)?;
-        self.bank_rmw_or(9, ci, Self::SMARTFAN_ENABLE_BIT).map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_reg(ci), crit_temp).map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_tol_reg(ci), crit_tol).map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_tol_reg(ci), tolerance)
+            .map_err(SioError::Io)?;
+        self.bank_rmw_or(9, ci, Self::SMARTFAN_ENABLE_BIT)
+            .map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_crit_reg(ci), crit_temp)
+            .map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_crit_tol_reg(ci), crit_tol)
+            .map_err(SioError::Io)?;
         let mut st = self.smartfan_commit(gate)?;
         st.ready_bit6 = ready;
         Ok(st)
@@ -282,7 +378,11 @@ impl Sio {
         self.bank_write(10, 1, 192).map_err(SioError::Io)?;
         let s5 = self.poll_status(12, 248, 5, true).map_err(SioError::Io)?;
         let s4 = self.poll_status_bit(12, 248, 4).map_err(SioError::Io)?;
-        Ok(SmartFanStatus { ready_bit6: false, busy_bit5: s5, done_bit4: s4 })
+        Ok(SmartFanStatus {
+            ready_bit6: false,
+            busy_bit5: s5,
+            done_bit4: s4,
+        })
     }
 
     /// Raw bank write without gate check (callers must have checked first).
@@ -333,7 +433,9 @@ impl Sio {
     pub fn smartfan_snapshot(&mut self, ci: u8) -> std::io::Result<SmartFanSlot> {
         let mut table = Vec::new();
         for j in 0..Self::SMARTFAN_STRIDE {
-            table.push(self.read_bank_reg(11, Self::SMARTFAN_STRIDE.wrapping_mul(ci).wrapping_add(j))?);
+            table.push(
+                self.read_bank_reg(11, Self::SMARTFAN_STRIDE.wrapping_mul(ci).wrapping_add(j))?,
+            );
         }
         Ok(SmartFanSlot {
             ci,
@@ -347,19 +449,33 @@ impl Sio {
 
     /// Restore a snapshot (curve tables + params) inside the same trigger
     /// envelope the vendor uses — table writes outside it are ignored.
-    pub fn smartfan_restore(&mut self, gate: WriteGate, snap: &SmartFanSlot) -> Result<SmartFanStatus, SioError> {
+    pub fn smartfan_restore(
+        &mut self,
+        gate: WriteGate,
+        snap: &SmartFanSlot,
+    ) -> Result<SmartFanStatus, SioError> {
         gate.check("fan.smartfan.write").map_err(SioError::Safety)?;
         let ready = self.smartfan_begin(gate)?;
         for (j, &t) in snap.table.iter().enumerate() {
-            self.bank_write(11, Self::SMARTFAN_STRIDE.wrapping_mul(snap.ci).wrapping_add(j as u8), t)
-                .map_err(SioError::Io)?;
+            self.bank_write(
+                11,
+                Self::SMARTFAN_STRIDE
+                    .wrapping_mul(snap.ci)
+                    .wrapping_add(j as u8),
+                t,
+            )
+            .map_err(SioError::Io)?;
         }
         // Duty window lives inside the same stride at +8+2j; the snapshot
         // `table` covers the whole 24-byte stride, so one pass restores both.
-        self.bank_write(9, Self::smartfan_tol_reg(snap.ci), snap.tolerance).map_err(SioError::Io)?;
-        self.bank_write(9, snap.ci, snap.flag).map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_reg(snap.ci), snap.crit_temp).map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_tol_reg(snap.ci), snap.crit_tol).map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_tol_reg(snap.ci), snap.tolerance)
+            .map_err(SioError::Io)?;
+        self.bank_write(9, snap.ci, snap.flag)
+            .map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_crit_reg(snap.ci), snap.crit_temp)
+            .map_err(SioError::Io)?;
+        self.bank_write(9, Self::smartfan_crit_tol_reg(snap.ci), snap.crit_tol)
+            .map_err(SioError::Io)?;
         let mut st = self.smartfan_commit(gate)?;
         st.ready_bit6 = ready;
         Ok(st)
@@ -379,7 +495,11 @@ impl Sio {
             self.outb(cfg, CFG_EXIT)?;
             // 0xFF/0xFF = floating bus (nothing there); 0x00/0x00 = unlikely ID.
             if (high, low) != (0xFF, 0xFF) && (high, low) != (0x00, 0x00) {
-                out.push(SioChip { cfg_port: cfg as u16, id_high: high, id_low: low });
+                out.push(SioChip {
+                    cfg_port: cfg as u16,
+                    id_high: high,
+                    id_low: low,
+                });
             }
         }
         Ok(out)
@@ -408,7 +528,8 @@ impl Sio {
         gate.check("led.superio.write").map_err(SioError::Safety)?;
         self.bank_select().map_err(SioError::Io)?;
         self.outb(PORT_INDEX, 0x22).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, if on { 0 } else { 128 }).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, if on { 0 } else { 128 })
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -421,7 +542,8 @@ impl Sio {
         self.bank_select()?;
         self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
         let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, sw_control_cleared(val)).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, sw_control_cleared(val))
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -429,7 +551,10 @@ impl Sio {
     /// Read the current color (vendor `GetColor`: regs 2,3,4).
     pub fn read_color(&mut self) -> std::io::Result<Rgb> {
         let mut regs = [0u8; 3];
-        for (i, reg) in [COLOR_REGS.0, COLOR_REGS.1, COLOR_REGS.2].into_iter().enumerate() {
+        for (i, reg) in [COLOR_REGS.0, COLOR_REGS.1, COLOR_REGS.2]
+            .into_iter()
+            .enumerate()
+        {
             regs[i] = self.read_reg(reg)?;
         }
         Ok(color_from_regs(&regs))
@@ -470,7 +595,8 @@ impl Sio {
         self.bank_select()?;
         self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
         let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, sw_output_enabled(sw_control_cleared(val))).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, sw_output_enabled(sw_control_cleared(val)))
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -485,7 +611,8 @@ impl Sio {
         self.bank_select()?;
         self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
         let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, sw_output_disabled(sw_control_cleared(val))).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, sw_output_disabled(sw_control_cleared(val)))
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -512,7 +639,8 @@ impl Sio {
         self.bank_select().map_err(SioError::Io)?;
         self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
         let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, led_off_masked(val)).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, led_off_masked(val))
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -529,7 +657,8 @@ impl Sio {
         self.bank_select()?;
         self.outb(PORT_INDEX, 0).map_err(SioError::Io)?;
         let val = self.inb(PORT_DATA).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, sw_mode_selected(val, mode)).map_err(SioError::Io)?;
+        self.outb(PORT_DATA, sw_mode_selected(val, mode))
+            .map_err(SioError::Io)?;
         self.bank_restore().map_err(SioError::Io)?;
         Ok(())
     }
@@ -543,7 +672,10 @@ impl Sio {
         self.enable_sw_control(gate)?;
         self.output_on(gate)?;
         self.apply_mode(gate, mode)?;
-        for (reg, val) in [COLOR_REGS.0, COLOR_REGS.1, COLOR_REGS.2].into_iter().zip([rgb.0, rgb.1, rgb.2]) {
+        for (reg, val) in [COLOR_REGS.0, COLOR_REGS.1, COLOR_REGS.2]
+            .into_iter()
+            .zip([rgb.0, rgb.1, rgb.2])
+        {
             self.write_reg(gate, reg, val)?;
         }
         Ok(())
@@ -606,39 +738,24 @@ pub struct SmartFanStatus {
 }
 
 /// Super-IO operation failures.
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum SioError {
-    Safety(SafetyError),
-    Io(std::io::Error),
+    #[error("{0}")]
+    Safety(#[from] SafetyError),
+    #[error("refused: superio effect mode {0} out of range 0-2")]
     InvalidMode(u8),
     /// Curve point lists must be non-empty, equal-length, ≤ 8 points.
+    #[error("refused: smartfan curve needs 1-8 paired points (got {0} temps, {1} duties)")]
     BadCurve(usize, usize),
+    #[error("{}", format_sio_io_error(.0))]
+    Io(#[from] std::io::Error),
 }
 
-impl std::fmt::Display for SioError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SioError::Safety(e) => write!(f, "{e}"),
-            SioError::InvalidMode(m) => write!(f, "refused: superio effect mode {m} out of range 0-2"),
-            SioError::BadCurve(t, d) => {
-                write!(f, "refused: smartfan curve needs 1-8 paired points (got {t} temps, {d} duties)")
-            }
-            SioError::Io(e) => {
-                if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    write!(f, "refused: /dev/port needs root (run as root for hardware access)")
-                } else {
-                    write!(f, "port io failed: {e}")
-                }
-            }
-        }
-    }
-}
-
-impl std::error::Error for SioError {}
-
-impl From<std::io::Error> for SioError {
-    fn from(e: std::io::Error) -> Self {
-        SioError::Io(e)
+fn format_sio_io_error(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        "refused: /dev/port needs root (run as root for hardware access)".to_string()
+    } else {
+        format!("port io failed: {e}")
     }
 }
 
@@ -663,9 +780,15 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         std::fs::write(&path, []).unwrap();
         let mut sio = Sio::open_path(&path).unwrap();
-        let err = sio.write_reg(WriteGate::read_only(), 0x12, 0xFF).unwrap_err();
+        let err = sio
+            .write_reg(WriteGate::read_only(), 0x12, 0xFF)
+            .unwrap_err();
         assert!(matches!(err, SioError::Safety(SafetyError::WritesDisabled)));
-        assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused write must not touch IO");
+        assert_eq!(
+            std::fs::read(&path).unwrap().len(),
+            0,
+            "refused write must not touch IO"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -713,12 +836,17 @@ mod tests {
 
     #[test]
     fn chip_id_combines_bytes() {
-        let c = SioChip { cfg_port: 0x2E, id_high: 0xD5, id_low: 0x92 };
+        let c = SioChip {
+            cfg_port: 0x2E,
+            id_high: 0xD5,
+            id_low: 0x92,
+        };
         assert_eq!(c.id(), 0xD592);
     }
 
     #[test]
-    fn sw_mode_select_matches_vendor_mask() {        // (val AND 232) OR (128+mode); 232 = 0xE8 keeps bits 3,5,6,7.
+    fn sw_mode_select_matches_vendor_mask() {
+        // (val AND 232) OR (128+mode); 232 = 0xE8 keeps bits 3,5,6,7.
         assert_eq!(sw_mode_selected(0x08, 0), 0x88);
         assert_eq!(sw_mode_selected(0x00, 0), 0x80);
         assert_eq!(sw_mode_selected(0xFF, 2), 0xEA);
@@ -736,7 +864,11 @@ mod tests {
             let err = sio.set_hdd_led(WriteGate::read_only(), on).unwrap_err();
             assert!(matches!(err, SioError::Safety(SafetyError::WritesDisabled)));
         }
-        assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused hdd write must not touch IO");
+        assert_eq!(
+            std::fs::read(&path).unwrap().len(),
+            0,
+            "refused hdd write must not touch IO"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -751,11 +883,20 @@ mod tests {
         std::fs::write(&path, []).unwrap();
         let mut sio = Sio::open_path(&path).unwrap();
         let ro_err = sio.output_off(WriteGate::read_only()).unwrap_err();
-        assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
+        assert!(matches!(
+            ro_err,
+            SioError::Safety(SafetyError::WritesDisabled)
+        ));
         let ro_err = sio.output_on(WriteGate::read_only()).unwrap_err();
-        assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
+        assert!(matches!(
+            ro_err,
+            SioError::Safety(SafetyError::WritesDisabled)
+        ));
         let ro_err = sio.led_off(WriteGate::read_only()).unwrap_err();
-        assert!(matches!(ro_err, SioError::Safety(SafetyError::WritesDisabled)));
+        assert!(matches!(
+            ro_err,
+            SioError::Safety(SafetyError::WritesDisabled)
+        ));
         // Opened gate: RequiresRoot for unprivileged users, Ok() when euid 0
         // (test runs as root) or CAP_SYS_RAWIO file caps are present.
         // Read-only refusals above must never touch IO; an allowed write
@@ -772,20 +913,29 @@ mod tests {
             Err(e) => panic!("unexpected error: {e:?}"),
         }
         if !allowed {
-            assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused led write must not touch IO");
+            assert_eq!(
+                std::fs::read(&path).unwrap().len(),
+                0,
+                "refused led write must not touch IO"
+            );
         }
         let _ = std::fs::remove_file(&path);
     }
 
     #[test]
-    fn enable_refused_without_gate_before_touching_hardware() {        let mut path = std::env::temp_dir();
+    fn enable_refused_without_gate_before_touching_hardware() {
+        let mut path = std::env::temp_dir();
         path.push(format!("msi-gc-sio-enable-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         std::fs::write(&path, []).unwrap();
         let mut sio = Sio::open_path(&path).unwrap();
         let err = sio.enable_sw_control(WriteGate::read_only()).unwrap_err();
         assert!(matches!(err, SioError::Safety(SafetyError::WritesDisabled)));
-        assert_eq!(std::fs::read(&path).unwrap().len(), 0, "refused enable must not touch IO");
+        assert_eq!(
+            std::fs::read(&path).unwrap().len(),
+            0,
+            "refused enable must not touch IO"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -810,12 +960,45 @@ mod tests {
         std::fs::write(&path, []).unwrap();
         let mut sio = Sio::open_path(&path).unwrap();
         // Pure validation runs before the gate: BadCurve even read-only.
-        let err = sio.smartfan_program(WriteGate::read_only(), 1, &[], &[], 0, 95, 0).unwrap_err();
+        let cfg_empty = SmartFanConfig {
+            ci: 1,
+            temps: &[],
+            duties: &[],
+            tolerance: 0,
+            crit_temp: 95,
+            crit_tol: 0,
+        };
+        let err = sio
+            .smartfan_program(WriteGate::read_only(), &cfg_empty)
+            .unwrap_err();
         assert!(matches!(err, SioError::BadCurve(0, 0)));
-        let err = sio.smartfan_program(WriteGate::read_only(), 1, &[50], &[51, 52], 0, 95, 0).unwrap_err();
+        let cfg_mismatch = SmartFanConfig {
+            ci: 1,
+            temps: &[50],
+            duties: &[51, 52],
+            tolerance: 0,
+            crit_temp: 95,
+            crit_tol: 0,
+        };
+        let err = sio
+            .smartfan_program(WriteGate::read_only(), &cfg_mismatch)
+            .unwrap_err();
         assert!(matches!(err, SioError::BadCurve(1, 2)));
-        assert_eq!(std::fs::read(&path).unwrap().len(), 0, "rejected curve must not touch IO");
+        assert_eq!(
+            std::fs::read(&path).unwrap().len(),
+            0,
+            "rejected curve must not touch IO"
+        );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn hardware_lock_acquire_and_release() {
+        let lock1 = HardwareLock::acquire();
+        assert!(lock1.is_ok());
+        drop(lock1);
+        let lock2 = HardwareLock::acquire();
+        assert!(lock2.is_ok());
     }
 
     #[test]

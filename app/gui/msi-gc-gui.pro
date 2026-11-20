@@ -1,5 +1,24 @@
 QT += widgets
 CONFIG += c++17 warn_on
+QMAKE_CXXFLAGS += -Wall -Wextra -Wpedantic
 TARGET = msi-gc-gui
 TEMPLATE = app
-SOURCES += main.cpp
+
+HEADERS += \
+    toggleswitch.h \
+    fancurvewidget.h \
+    ledtab.h \
+    fantab.h \
+    settingstab.h \
+    mainwindow.h \
+    ../sudohelper.h
+
+SOURCES += \
+    main.cpp \
+    toggleswitch.cpp \
+    fancurvewidget.cpp \
+    ledtab.cpp \
+    fantab.cpp \
+    settingstab.cpp \
+    mainwindow.cpp \
+    ../sudohelper.cpp

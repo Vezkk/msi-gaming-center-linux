@@ -10,3 +10,4 @@ crate-type = ["rlib"]
 
 [dependencies]
 msi-gc-core = { path = "../core" }
+thiserror = "1.0"

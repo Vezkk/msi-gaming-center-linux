@@ -1,5 +1,8 @@
 QT += widgets
 CONFIG += c++17 warn_on
+QMAKE_CXXFLAGS += -Wall -Wextra -Wpedantic
 TARGET = msi-gc-tray
 TEMPLATE = app
-SOURCES += main.cpp
+
+HEADERS += ../sudohelper.h
+SOURCES += main.cpp ../sudohelper.cpp
