@@ -8,10 +8,10 @@
 
 class QComboBox;
 class QGridLayout;
+class QGroupBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
-class QSpinBox;
 class ToggleSwitch;
 
 /// LED control panel: power toggles, live color indicator, quick colors and
@@ -55,8 +55,12 @@ private slots:
     void favoriteContextMenu(int index, const QPoint &pos);
 
 private:
-    static QPushButton *makeColorButton(const QString &text, const QColor &c);
+    static QPushButton *makeColorButton(const QString &text, const QColor &c,
+                                        const QString &hint = QString());
+    static QString buttonStyle(bool checkable, bool chip);
     QString applyNow(const QColor &c, int mode, bool force = false);
+    void changeColor(const QColor &c, int mode);
+    void setColor(const QColor &c);
 
     void setFavorite(int index);
     void editFavorite(int index);
@@ -77,9 +81,10 @@ private:
     };
 
     QPlainTextEdit *m_view = nullptr;
+    QGroupBox *m_diagnostics = nullptr;
     QComboBox *m_bus = nullptr;
     QPushButton *m_effectBtns[3] = {nullptr, nullptr, nullptr};
-    QSpinBox *m_rgb[3] = {nullptr, nullptr, nullptr};
+    QColor m_color{64, 0, 0};
     QLabel *m_swatch = nullptr;
     QLabel *m_hexLabel = nullptr;
     QLabel *m_statusLabel = nullptr;

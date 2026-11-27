@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFontMetrics>
+#include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -26,42 +27,48 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
-#include <QSpinBox>
 #include <QVBoxLayout>
 
 LedTab::LedTab(QWidget *parent) : QWidget(parent) {
     auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(8);
+    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setSpacing(12);
 
-    // ---- Power toggles (Firmware-style switches) ----
-    auto *lightsGroup = new QGroupBox(tr("Lights"), this);
-    auto *lightsLayout = new QVBoxLayout(lightsGroup);
-    auto *rgbPowerRow = new QHBoxLayout();
-    auto *rgbLabel = new QLabel(tr("&RGB Lights:"), this);
-    rgbPowerRow->addWidget(rgbLabel);
-    m_rgbToggle = new ToggleSwitch(this);
+    // ---- Power: one form, one switch system ----
+    auto *power = new QGroupBox(tr("Power"), this);
+    auto *powerForm = new QFormLayout(power);
+    powerForm->setSpacing(6);
+    powerForm->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+
+    auto makePowerRow = [](QWidget *parent, ToggleSwitch *sw, QLabel *state) {
+        auto *row = new QWidget(parent);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(8);
+        rowLayout->addWidget(sw);
+        rowLayout->addWidget(state);
+        rowLayout->addStretch();
+        return row;
+    };
+
+    m_rgbToggle = new ToggleSwitch(power);
     m_rgbToggle->setText(tr("RGB Lights"));
     m_rgbToggle->setAccessibleName(tr("RGB Lights"));
     m_rgbToggle->setToolTip(tr("Turn RGB lights on/off"));
+    auto *rgbLabel = new QLabel(tr("&RGB Lights:"), power);
     rgbLabel->setBuddy(m_rgbToggle);
-    rgbPowerRow->addWidget(m_rgbToggle);
-    m_rgbState = new QLabel(tr("Off"), this);
-    rgbPowerRow->addWidget(m_rgbState);
-    rgbPowerRow->addStretch();
-    lightsLayout->addLayout(rgbPowerRow);
-    auto *hddPowerRow = new QHBoxLayout();
-    auto *hddLabel = new QLabel(tr("&HDD Activity:"), this);
-    hddPowerRow->addWidget(hddLabel);
-    m_hddToggle = new ToggleSwitch(this);
+    m_rgbState = new QLabel(tr("Off"), power);
+    powerForm->addRow(rgbLabel, makePowerRow(power, m_rgbToggle, m_rgbState));
+
+    m_hddToggle = new ToggleSwitch(power);
     m_hddToggle->setText(tr("HDD Activity"));
     m_hddToggle->setAccessibleName(tr("HDD Activity"));
     m_hddToggle->setToolTip(tr("Turn HDD activity LED on/off"));
+    auto *hddLabel = new QLabel(tr("&HDD Activity:"), power);
     hddLabel->setBuddy(m_hddToggle);
-    hddPowerRow->addWidget(m_hddToggle);
-    m_hddState = new QLabel(tr("Off"), this);
-    hddPowerRow->addWidget(m_hddState);
-    hddPowerRow->addStretch();
-    lightsLayout->addLayout(hddPowerRow);
+    m_hddState = new QLabel(tr("Off"), power);
+    powerForm->addRow(hddLabel, makePowerRow(power, m_hddToggle, m_hddState));
+
     // Fix state-label width to the wider of On/Off so toggling never
     // reflows the row (translations included).
     {
@@ -70,94 +77,73 @@ LedTab::LedTab(QWidget *parent) : QWidget(parent) {
         m_rgbState->setFixedWidth(w);
         m_hddState->setFixedWidth(w);
     }
-    layout->addWidget(lightsGroup);
+    layout->addWidget(power);
     updateToggleStyle(m_rgbToggle, m_rgbState, false);
     updateToggleStyle(m_hddToggle, m_hddState, false);
 
-    // ---- Active color indicator ----
-    auto *activeRow = new QHBoxLayout();
-    activeRow->addWidget(new QLabel(tr("Active color:"), this));
-    m_swatch = new QLabel(this);
-    m_swatch->setFixedSize(34, 22);
-    m_swatch->setFrameShape(QLabel::Box);
-    m_hexLabel = new QLabel(QStringLiteral("#400000"), this);
-    m_hexLabel->setMinimumWidth(70);
-    auto *pickBtn = new QPushButton(tr("Pick color…"), this);
-    activeRow->addWidget(m_swatch);
-    activeRow->addWidget(m_hexLabel);
-    activeRow->addWidget(pickBtn);
-    activeRow->addStretch();
-    layout->addLayout(activeRow);
+    // ---- Colour: one source, one large preview, one picker ----
+    auto *colour = new QGroupBox(tr("Colour"), this);
+    auto *colourLayout = new QVBoxLayout(colour);
+    colourLayout->setSpacing(6);
 
-    // ---- Bus / mode (secondary) ----
+    auto *swatchRow = new QHBoxLayout();
+    m_swatch = new QLabel(colour);
+    m_swatch->setObjectName(QStringLiteral("ledSwatch"));
+    m_swatch->setFixedSize(96, 40);
+    m_hexLabel = new QLabel(QStringLiteral("#400000"), colour);
+    m_hexLabel->setObjectName(QStringLiteral("ledHex"));
+    m_hexLabel->setMinimumWidth(72);
+    m_hexLabel->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    auto *pickBtn = new QPushButton(tr("Pick colour…"), colour);
+    pickBtn->setCursor(Qt::PointingHandCursor);
+    pickBtn->setStyleSheet(buttonStyle(false, false));
+    swatchRow->addWidget(m_swatch);
+    swatchRow->addWidget(m_hexLabel);
+    swatchRow->addWidget(pickBtn);
+    swatchRow->addStretch();
+    colourLayout->addLayout(swatchRow);
+
+    // Device and effect live together: one row, one button system.
     auto *modeRow = new QHBoxLayout();
-    modeRow->addWidget(new QLabel(tr("Bus:"), this));
-    m_bus = new QComboBox(this);
+    modeRow->setSpacing(6);
+    auto *busLabel = new QLabel(tr("Bus:"), colour);
+    m_bus = new QComboBox(colour);
     m_bus->addItem(QStringLiteral("superio")); // this PC's Super-IO path
     m_bus->addItem(QStringLiteral("hid"));     // MCU LED-bar boards
+    busLabel->setBuddy(m_bus);
+    modeRow->addWidget(busLabel);
     modeRow->addWidget(m_bus);
-    modeRow->addSpacing(8);
-    modeRow->addWidget(new QLabel(tr("Effects:"), this));
+    modeRow->addSpacing(12);
+    modeRow->addWidget(new QLabel(tr("Effect:"), colour));
 
     static const struct {
         const char *label;
         const char *tooltip;
     } effectDefs[3] = {
-        {"Static", "Static solid color (mode 0)"},
-        {"Rainbow", "Rainbow cycle effect (mode 1)"},
-        {"Breathing", "Breathing pulse effect (mode 2)"}
+        {"Static", "Solid colour (mode 0)"},
+        {"Rainbow", "Rainbow cycle (mode 1)"},
+        {"Breathing", "Breathing pulse (mode 2)"}
     };
 
     for (int i = 0; i < 3; ++i) {
-        auto *btn = new QPushButton(tr(effectDefs[i].label), this);
+        auto *btn = new QPushButton(tr(effectDefs[i].label), colour);
         btn->setCheckable(true);
         btn->setCursor(Qt::PointingHandCursor);
         btn->setToolTip(tr(effectDefs[i].tooltip));
         btn->setAccessibleName(tr(effectDefs[i].label));
-        btn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  padding: 3px 10px;"
-            "  border: 1px solid palette(mid);"
-            "  border-radius: 4px;"
-            "  background-color: palette(button);"
-            "  color: palette(button-text);"
-            "}"
-            "QPushButton:hover {"
-            "  border-color: palette(highlight);"
-            "}"
-            "QPushButton:checked {"
-            "  background-color: palette(highlight);"
-            "  color: palette(highlighted-text);"
-            "  font-weight: bold;"
-            "  border-color: palette(highlight);"
-            "}"
-        ));
+        btn->setStyleSheet(buttonStyle(true, false));
         m_effectBtns[i] = btn;
         modeRow->addWidget(btn);
         connect(btn, &QPushButton::clicked, this, [this, i]() { onEffectButtonClicked(i); });
     }
     modeRow->addStretch();
-    layout->addLayout(modeRow);
+    colourLayout->addLayout(modeRow);
+    layout->addWidget(colour);
 
-    // ---- RGB spinboxes ----
-    auto *rgbRow = new QHBoxLayout();
-    rgbRow->addWidget(new QLabel(tr("RGB:"), this));
-    static const char *const names[3] = {"R:", "G:", "B:"};
-    for (int i = 0; i < 3; ++i) {
-        m_rgb[i] = new QSpinBox(this);
-        m_rgb[i]->setRange(0, 255);
-        m_rgb[i]->setPrefix(QString::fromLatin1(names[i]));
-        // Sensible default: dim red (single-zone, low-brightness first try).
-        m_rgb[i]->setValue(i == 0 ? 64 : 0);
-        rgbRow->addWidget(m_rgb[i]);
-        connect(m_rgb[i], &QSpinBox::valueChanged, this, &LedTab::colorChanged);
-    }
-    rgbRow->addStretch();
-    layout->addLayout(rgbRow);
-
-    // ---- Quick colors ----
-    auto *qcGroup = new QGroupBox(tr("Quick colors (click to apply)"), this);
+    // ---- Quick colours: swatch chips, guidance in tooltips ----
+    auto *qcGroup = new QGroupBox(tr("Quick colours"), this);
     auto *qc = new QGridLayout(qcGroup);
+    qc->setSpacing(6);
     static const struct { const char *name; int r, g, b; } quick[] = {
         {"Red", 255, 0, 0}, {"Green", 0, 255, 0}, {"Blue", 0, 0, 255},
         {"White", 255, 255, 255}, {"Yellow", 255, 255, 0},
@@ -165,22 +151,26 @@ LedTab::LedTab(QWidget *parent) : QWidget(parent) {
         {"Orange", 255, 165, 0}, {"Purple", 128, 0, 128}, {"Pink", 255, 192, 203}
     };
     const int cols = 5;
+    qc->setColumnStretch(cols, 1); // pack chips left, absorb slack at the edge
     const int quickCount = sizeof(quick) / sizeof(quick[0]);
     for (int i = 0; i < quickCount; ++i) {
         QColor c(quick[i].r, quick[i].g, quick[i].b);
-        auto *btn = makeColorButton(quick[i].name, c);
-        connect(btn, &QPushButton::clicked, this, [this, c] { applyNow(c, 0); });
+        auto *btn = makeColorButton(tr(quick[i].name), c, tr("Click to apply"));
+        connect(btn, &QPushButton::clicked, this, [this, c] { changeColor(c, 0); });
         qc->addWidget(btn, i / cols, i % cols);
     }
     layout->addWidget(qcGroup);
 
-    // ---- Favorites ----
-    auto *favGroup = new QGroupBox(tr("Favorites (left-click apply, right-click edit)"), this);
+    // ---- Saved colours: same chips, no "Empty N" printed on the surface ----
+    auto *favGroup = new QGroupBox(tr("Saved colours"), this);
     m_favGrid = new QGridLayout(favGroup);
     m_favGrid->setSpacing(6);
+    m_favGrid->setColumnStretch(cols, 1);
     for (int i = 0; i < 10; ++i) {
         m_favs[i].used = false;
-        m_favBtns[i] = makeColorButton(QStringLiteral("Empty %1").arg(i + 1), QColor(70, 70, 70));
+        m_favBtns[i] = makeColorButton(tr("Empty %1").arg(i + 1),
+                                       palette().color(QPalette::Mid),
+                                       tr("Right-click to save the current colour"));
         m_favBtns[i]->setProperty("favIndex", i);
         connect(m_favBtns[i], &QPushButton::clicked, this, [this, i] { favoriteClicked(i); });
         m_favBtns[i]->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -190,19 +180,31 @@ LedTab::LedTab(QWidget *parent) : QWidget(parent) {
     }
     layout->addWidget(favGroup);
 
-    // ---- Always-visible status line ----
-    m_statusLabel = new QLabel(tr("Ready"), this);
-    m_statusLabel->setStyleSheet(QStringLiteral("color: palette(text); font-size: 12px;"));
-    m_statusLabel->setWordWrap(true);
+    // ---- Status: one line, palette text only ----
+    m_statusLabel = new QLabel(this);
+    setStatus(tr("Ready"));
     layout->addWidget(m_statusLabel);
 
-    // ---- Refresh + log ----
-    m_refreshBtn = new QPushButton(tr("Refresh"), this);
-    m_view = new QPlainTextEdit(this);
+    // ---- Diagnostics: hidden unless Settings -> Enable logs ----
+    m_diagnostics = new QGroupBox(tr("Diagnostics"), this);
+    m_diagnostics->setObjectName(QStringLiteral("diagnostics"));
+    auto *diagLayout = new QVBoxLayout(m_diagnostics);
+    diagLayout->setSpacing(6);
+    auto *actions = new QHBoxLayout();
+    m_refreshBtn = new QPushButton(tr("Refresh"), m_diagnostics);
+    m_refreshBtn->setCursor(Qt::PointingHandCursor);
+    m_refreshBtn->setStyleSheet(buttonStyle(false, false));
+    actions->addWidget(m_refreshBtn);
+    actions->addStretch();
+    diagLayout->addLayout(actions);
+    m_view = new QPlainTextEdit(m_diagnostics);
     m_view->setReadOnly(true);
+    m_view->setMaximumHeight(120);
     m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    layout->addWidget(m_refreshBtn);
-    layout->addWidget(m_view);
+    diagLayout->addWidget(m_view);
+    layout->addWidget(m_diagnostics);
+    m_diagnostics->setVisible(false);
+    layout->addStretch();
 
     connect(m_refreshBtn, &QPushButton::clicked, this, &LedTab::refresh);
     connect(pickBtn, &QPushButton::clicked, this, &LedTab::pickColor);
@@ -262,30 +264,20 @@ void LedTab::syncFromExternalState() {
     updateToggleStyle(m_rgbToggle, m_rgbState, status.rgbOn);
     updateToggleStyle(m_hddToggle, m_hddState, status.hddOn);
     if (status.color.isValid() && status.color != QColor(0, 0, 0)) {
-        for (int i = 0; i < 3; ++i) {
-            if (m_rgb[i]) {
-                const bool blocked = m_rgb[i]->blockSignals(true);
-                m_rgb[i]->setValue(i == 0 ? status.color.red() : (i == 1 ? status.color.green() : status.color.blue()));
-                m_rgb[i]->blockSignals(blocked);
-            }
-        }
-        updateSwatch();
+        setColor(status.color);
     } else {
         const QColor last = QColor(msigcLedLastRgb());
         if (last.isValid()) {
-            for (int i = 0; i < 3; ++i) {
-                if (m_rgb[i]) {
-                    const bool blocked = m_rgb[i]->blockSignals(true);
-                    m_rgb[i]->setValue(i == 0 ? last.red() : (i == 1 ? last.green() : last.blue()));
-                    m_rgb[i]->blockSignals(blocked);
-                }
-            }
-            updateSwatch();
+            setColor(last);
         }
     }
     if (status.mode >= 0 && status.mode <= 2) {
         setEffectMode(status.mode);
     }
+    // External state is authoritative. Without this, a later write of the
+    // previously applied colour would be suppressed as "(no change)" while
+    // the hardware still showed someone else's colour.
+    m_lastAppliedKey = QStringLiteral("%1|%2").arg(rgbHex()).arg(currentMode());
 }
 
 void LedTab::refresh() {
@@ -294,7 +286,7 @@ void LedTab::refresh() {
 }
 
 void LedTab::setLogsVisible(bool on) {
-    m_view->setVisible(on);
+    m_diagnostics->setVisible(on);
     m_refreshBtn->setEnabled(on);
     if (on) refresh();
 }
@@ -338,26 +330,26 @@ void LedTab::onEffectButtonClicked(int mode) {
 }
 
 void LedTab::doAutoApply() {
-    QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
-    applyNow(c, currentMode());
+    applyNow(m_color, currentMode());
 }
 
 void LedTab::pickColor() {
-    const QColor current(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
-    const QColor c = QColorDialog::getColor(current, this, tr("Pick LED color"));
+    const QColor c = QColorDialog::getColor(m_color, this, tr("Pick LED color"));
     if (!c.isValid()) {
-        return; // cancelled — keep current values
+        return; // cancelled — keep current colour
     }
-    applyNow(c, currentMode());
+    changeColor(c, currentMode());
 }
 
 void LedTab::toggleRgb(bool on) {
+    // A power action is authoritative: never let a pending colour write
+    // re-enable the LEDs a moment after the user switched them off.
+    m_applyTimer.stop();
     msigcLog("toggleRgb", on ? "clicked ON" : "clicked OFF");
     QString out;
     const bool superio = (m_bus->currentText() == QStringLiteral("superio"));
     if (on) {
-        const QColor c(m_rgb[0]->value(), m_rgb[1]->value(), m_rgb[2]->value());
-        out = applyNow(c, currentMode(), /*force=*/true);
+        out = applyNow(m_color, currentMode(), /*force=*/true);
     } else if (superio) {
         out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("off"),
                                QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")}, this);
@@ -385,6 +377,7 @@ void LedTab::toggleRgb(bool on) {
 }
 
 void LedTab::toggleHdd(bool on) {
+    m_applyTimer.stop();
     msigcLog("toggleHdd", on ? "clicked ON" : "clicked OFF");
     const QString out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("hdd"),
                                     on ? QStringLiteral("--on") : QStringLiteral("--off"),
@@ -407,7 +400,7 @@ void LedTab::favoriteClicked(int index) {
         setFavorite(index);
         return;
     }
-    applyNow(m_favs[index].color, currentMode());
+    changeColor(m_favs[index].color, currentMode());
 }
 
 void LedTab::favoriteContextMenu(int index, const QPoint &pos) {
@@ -726,31 +719,73 @@ int LedTab::runStateSyncSelfTest() {
     return 0;
 }
 
-QPushButton *LedTab::makeColorButton(const QString &text, const QColor &c) {
-    auto *btn = new QPushButton(text);
-    QPixmap pm(24, 24);
+QString LedTab::buttonStyle(bool checkable, bool chip) {
+    const QString base = QStringLiteral(
+        "QPushButton {"
+        "  padding: %1;"
+        "  border: 1px solid palette(mid);"
+        "  border-radius: 4px;"
+        "  background-color: palette(button);"
+        "  color: palette(button-text);"
+        "}"
+        "QPushButton:hover {"
+        "  border-color: palette(highlight);"
+        "  background-color: palette(light);"
+        "}"
+        "QPushButton:pressed {"
+        "  background-color: palette(mid);"
+        "}"
+    ).arg(chip ? QStringLiteral("0px") : QStringLiteral("4px 10px"));
+    if (!checkable) {
+        return base;
+    }
+    return base + QStringLiteral(
+        "QPushButton:checked {"
+        "  background-color: palette(highlight);"
+        "  color: palette(highlighted-text);"
+        "  border-color: palette(highlight);"
+        "  font-weight: bold;"
+        "}"
+    );
+}
+
+QPushButton *LedTab::makeColorButton(const QString &text, const QColor &c, const QString &hint) {
+    auto *btn = new QPushButton();
+    QPixmap pm(28, 28);
     pm.fill(c);
     btn->setIcon(QIcon(pm));
-    btn->setIconSize(QSize(24, 24));
-    btn->setFixedSize(92, 46);
-    btn->setToolTip(QStringLiteral("%1 (%2,%3,%4)").arg(text).arg(c.red()).arg(c.green()).arg(c.blue()));
+    btn->setIconSize(QSize(28, 28));
+    btn->setFixedSize(36, 36);
+    btn->setCursor(Qt::PointingHandCursor);
+    btn->setAccessibleName(text);
+    btn->setStyleSheet(buttonStyle(false, true));
+    QString tip = QStringLiteral("%1 (%2,%3,%4)").arg(text).arg(c.red()).arg(c.green()).arg(c.blue());
+    if (!hint.isEmpty()) {
+        tip += QStringLiteral(" — ") + hint;
+    }
+    btn->setToolTip(tip);
     return btn;
+}
+
+void LedTab::setColor(const QColor &c) {
+    m_color = c;
+    updateSwatch();
+}
+
+void LedTab::changeColor(const QColor &c, int mode) {
+    setEffectMode(mode);
+    setColor(c);
+    colorChanged();
 }
 
 QString LedTab::applyNow(const QColor &c, int mode, bool force) {
     msigcLog("applyNow", QStringLiteral("%1 mode=%2 force=%3")
                              .arg(c.name(), QString::number(mode), force ? QStringLiteral("1") : QStringLiteral("0")));
     setEffectMode(mode);
-    bool blocked[3];
-    for (int i = 0; i < 3; ++i) {
-        blocked[i] = m_rgb[i]->blockSignals(true);
-        m_rgb[i]->setValue(i == 0 ? c.red() : (i == 1 ? c.green() : c.blue()));
-        m_rgb[i]->blockSignals(blocked[i]);
-    }
+    setColor(c);
     const QString key = QStringLiteral("%1|%2").arg(rgbHex()).arg(mode);
     if (!force && key == m_lastAppliedKey) return QStringLiteral("(no change)");
     m_lastAppliedKey = key;
-    updateSwatch();
     QStringList a = {QStringLiteral("led"), QStringLiteral("set"),
                      QStringLiteral("--bus=") + m_bus->currentText(),
                      QStringLiteral("--rgb=") + rgbHex()};
@@ -769,9 +804,9 @@ QString LedTab::applyNow(const QColor &c, int mode, bool force) {
         static const char *const effectNames[] = {"Static", "Rainbow", "Breathing"};
         const QString modeName = (mode >= 0 && mode <= 2) ? QString::fromLatin1(effectNames[mode]) : QString();
         if (mode > 0) {
-            setStatus(tr("Color applied (%1 effect active)").arg(modeName), false);
+            setStatus(tr("Colour applied (%1 effect active)").arg(modeName), false);
         } else {
-            setStatus(tr("Color applied"), false);
+            setStatus(tr("Colour applied"), false);
         }
     } else {
         QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
@@ -807,20 +842,20 @@ void LedTab::saveFavorites() {
 
 void LedTab::refreshFavorites() {
     for (int i = 0; i < 10; ++i) {
+        QColor swatch = palette().color(QPalette::Mid);
         if (m_favs[i].used) {
-            m_favBtns[i]->setText(m_favs[i].name);
-            QPixmap pm(24, 24);
-            pm.fill(m_favs[i].color);
-            m_favBtns[i]->setIcon(QIcon(pm));
-            m_favBtns[i]->setToolTip(QStringLiteral("%1 (%2,%3,%4)").arg(m_favs[i].name).arg(m_favs[i].color.red())
-                                     .arg(m_favs[i].color.green()).arg(m_favs[i].color.blue()));
+            swatch = m_favs[i].color;
+            m_favBtns[i]->setAccessibleName(m_favs[i].name);
+            m_favBtns[i]->setToolTip(QStringLiteral("%1 (%2,%3,%4) — click to apply, right-click to edit")
+                                         .arg(m_favs[i].name).arg(m_favs[i].color.red())
+                                         .arg(m_favs[i].color.green()).arg(m_favs[i].color.blue()));
         } else {
-            m_favBtns[i]->setText(QStringLiteral("Empty %1").arg(i + 1));
-            QPixmap pm(24, 24);
-            pm.fill(QColor(70, 70, 70));
-            m_favBtns[i]->setIcon(QIcon(pm));
-            m_favBtns[i]->setToolTip(tr("Right-click to save the current color"));
+            m_favBtns[i]->setAccessibleName(tr("Empty %1").arg(i + 1));
+            m_favBtns[i]->setToolTip(tr("Right-click to save the current colour"));
         }
+        QPixmap pm(28, 28);
+        pm.fill(swatch);
+        m_favBtns[i]->setIcon(QIcon(pm));
     }
 }
 
@@ -833,8 +868,7 @@ bool LedTab::editFavoriteDialog(int index) {
     lay->addWidget(new QLabel(tr("Name:"), &dlg));
     lay->addWidget(name);
     auto *colorBtn = new QPushButton(tr("Choose color"), &dlg);
-    QColor chosen = m_favs[index].used ? m_favs[index].color : QColor(m_rgb[0]->value(), m_rgb[1]->value(),
-                                                                      m_rgb[2]->value());
+    QColor chosen = m_favs[index].used ? m_favs[index].color : m_color;
     colorBtn->setStyleSheet(QStringLiteral("background-color: %1").arg(chosen.name()));
     lay->addWidget(colorBtn);
     connect(colorBtn, &QPushButton::clicked, &dlg, [&] {
@@ -859,19 +893,20 @@ bool LedTab::editFavoriteDialog(int index) {
 
 QString LedTab::rgbHex() const {
     return QStringLiteral("%1%2%3")
-        .arg(m_rgb[0]->value(), 2, 16, QChar('0'))
-        .arg(m_rgb[1]->value(), 2, 16, QChar('0'))
-        .arg(m_rgb[2]->value(), 2, 16, QChar('0'));
+        .arg(m_color.red(), 2, 16, QChar('0'))
+        .arg(m_color.green(), 2, 16, QChar('0'))
+        .arg(m_color.blue(), 2, 16, QChar('0'));
 }
 
 void LedTab::updateSwatch() {
-    m_swatch->setStyleSheet(QStringLiteral("background-color: #%1;").arg(rgbHex()));
+    // The fill is device data; every other colour comes from the KDE palette.
+    m_swatch->setStyleSheet(QStringLiteral("background-color: #%1; border: 1px solid palette(mid); border-radius: 4px;")
+                                .arg(rgbHex()));
     m_hexLabel->setText(QStringLiteral("#%1").arg(rgbHex()));
 }
 
 void LedTab::setStatus(const QString &text, bool error) {
-    m_statusLabel->setText(text);
-    m_statusLabel->setStyleSheet(
-        QStringLiteral("color: %1; font-size: 12px;").arg(error ? QStringLiteral("#b00020")
-                                                              : QStringLiteral("palette(text)")));
+    m_statusLabel->setText(error ? tr("⚠ %1").arg(text) : text);
+    m_statusLabel->setStyleSheet(error ? QStringLiteral("color: palette(window-text); font-weight: bold;")
+                                       : QStringLiteral("color: palette(window-text);"));
 }
