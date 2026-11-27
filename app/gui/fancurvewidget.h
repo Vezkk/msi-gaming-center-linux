@@ -1,7 +1,6 @@
 #ifndef MSIGC_FANCURVEWIDGET_H
 #define MSIGC_FANCURVEWIDGET_H
 
-#include <QByteArray>
 #include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -19,7 +18,7 @@ struct CurvePoint {
 
 /// Interactive fan curve chart widget modeled after official PC cooling utilities.
 /// Supports smooth point dragging with strict monotonicity, bounds clamping,
-/// dynamic readout tooltips, presets, and live simulated temperature preview.
+/// dynamic readout tooltips, presets, and a live CPU temperature marker.
 class FanCurveWidget : public QWidget {
     Q_OBJECT
 public:
@@ -39,11 +38,8 @@ public:
     QString toPointsString() const;
     bool fromPointsString(const QString &str);
 
-    QByteArray toJson() const;
-    bool fromJson(const QByteArray &data);
-
-    int simTemp() const;
-    void setSimTemp(int t);
+    void setLiveTemp(int temp);
+    int liveTemp() const;
 
     int dutyForTemp(int temp) const;
     void addPointAt(int temp, int duty);
@@ -52,13 +48,13 @@ public:
 
 signals:
     void curveChanged();
-    void simTempChanged(int temp, int duty);
 
 protected:
     QRectF plotArea() const;
     QPointF toWidgetPos(int temp, int duty) const;
     void fromWidgetPos(const QPointF &pos, int &temp, int &duty) const;
     int hitTest(const QPointF &pos) const;
+    int curveHitTest(const QPointF &pos) const;
 
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -73,7 +69,7 @@ private:
     int m_dragIndex = -1;
     int m_hoverIndex = -1;
     int m_selectedIndex = -1;
-    int m_simTemp = 50;
+    int m_liveTemp = -1;
 
     const qreal m_leftMargin = 45;
     const qreal m_rightMargin = 20;

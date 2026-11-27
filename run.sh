@@ -34,6 +34,7 @@ LOG_DIR="${MSI_GC_LOG_DIR:-$HOME/.cache/msi-gc}"
 QMAKE="$(command -v qmake6 || command -v qmake || true)"
 DEV_AUTH="$ROOT/scripts/dev-auth.sh"
 DEV_ASKPASS="$ROOT/scripts/dev-askpass.sh"
+CARGO="$(command -v cargo || true)"
 export MSI_GC_BIN="${MSI_GC_BIN:-$CLI_BIN}"
 export SUDO_ASKPASS="${SUDO_ASKPASS:-$DEV_ASKPASS}"
 
@@ -73,8 +74,13 @@ build_quietly() { # $1 = component name, $2 = working dir, rest = the command
 }
 
 build_cli() {
+	if [ -z "$CARGO" ]; then
+		[ -x "$CLI_BIN" ] || die "cargo not found and $CLI_BIN is missing — install Rust or supply a prebuilt CLI"
+		msg "==> cargo unavailable; using existing CLI binary (rebuild skipped)"
+		return 0
+	fi
 	msg "==> cargo build --release (msi-gc)"
-	build_quietly msi-gc "$APP" cargo build --release
+	build_quietly msi-gc "$APP" "$CARGO" build --release
 }
 
 build_gui() {

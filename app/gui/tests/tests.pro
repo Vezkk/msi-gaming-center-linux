@@ -9,10 +9,14 @@ INCLUDEPATH += .. ../..
 HEADERS += \
     ../toggleswitch.h \
     ../fancurvewidget.h \
+    ../fantab.h \
+    ../ledtab.h \
     ../../sudohelper.h
 
 SOURCES += \
     tst_gui.cpp \
     ../toggleswitch.cpp \
     ../fancurvewidget.cpp \
+    ../fantab.cpp \
+    ../ledtab.cpp \
     ../../sudohelper.cpp

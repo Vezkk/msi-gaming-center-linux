@@ -2,21 +2,19 @@
 #include "fancurvewidget.h"
 #include "../sudohelper.h"
 
-#include <QApplication>
-#include <QCheckBox>
-#include <QClipboard>
 #include <QComboBox>
-#include <QDir>
-#include <QFile>
-#include <QFileDialog>
 #include <QFontDatabase>
-#include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHideEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QSlider>
+#include <QShowEvent>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -24,7 +22,7 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(8);
 
-    // --- Row 1: Presets & Point Tools ---
+    // --- Row 1: Presets ---
     auto *presetRow = new QHBoxLayout();
     presetRow->addWidget(new QLabel(tr("Presets:"), this));
 
@@ -37,8 +35,6 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     m_oemKnob->addItem(tr("OEM Gaming"));
     m_oemKnob->addItem(tr("OEM Silent"));
 
-    auto *addPtBtn = new QPushButton(tr("+ Add Point"), this);
-    auto *delPtBtn = new QPushButton(tr("- Delete Point"), this);
     auto *resetBtn = new QPushButton(tr("Reset"), this);
 
     presetRow->addWidget(silentBtn);
@@ -46,9 +42,6 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     presetRow->addWidget(perfBtn);
     presetRow->addWidget(fullBtn);
     presetRow->addWidget(m_oemKnob);
-    presetRow->addSpacing(10);
-    presetRow->addWidget(addPtBtn);
-    presetRow->addWidget(delPtBtn);
     presetRow->addWidget(resetBtn);
     presetRow->addStretch();
     layout->addLayout(presetRow);
@@ -57,61 +50,44 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     m_curve = new FanCurveWidget(this);
     layout->addWidget(m_curve, 1);
 
-    // --- Row 3: Live Temperature Simulation Panel ---
-    auto *simFrame = new QGroupBox(tr("Live Thermal Simulation & Preview"), this);
-    auto *simLayout = new QHBoxLayout(simFrame);
-    simLayout->setContentsMargins(10, 6, 10, 6);
+    // --- Row 3: Live Telemetry ---
+    auto *telemetryRow = new QHBoxLayout();
+    m_cpuLabel = new QLabel(tr("CPU: N/A"), this);
+    m_fanLabel = new QLabel(tr("Fan: N/A"), this);
+    for (QLabel *label : {m_cpuLabel, m_fanLabel}) {
+        label->setStyleSheet(QStringLiteral("font-weight: bold; color: #00d2ff;"));
+    }
+    telemetryRow->addWidget(m_cpuLabel);
+    telemetryRow->addWidget(m_fanLabel);
+    telemetryRow->addStretch();
+    layout->addLayout(telemetryRow);
 
-    simLayout->addWidget(new QLabel(tr("Sim Temp:"), this));
-    m_simSlider = new QSlider(Qt::Horizontal, this);
-    m_simSlider->setRange(0, 100);
-    m_simSlider->setValue(50);
-    m_simSlider->setTickPosition(QSlider::TicksBelow);
-    m_simSlider->setTickInterval(10);
-    simLayout->addWidget(m_simSlider, 1);
-
-    m_autoCycle = new QCheckBox(tr("Auto Cycle"), this);
-    simLayout->addWidget(m_autoCycle);
-
-    m_simTelemetry = new QLabel(this);
-    m_simTelemetry->setStyleSheet(QStringLiteral("font-weight: bold; color: #00d2ff; padding: 0 6px;"));
-    simLayout->addWidget(m_simTelemetry);
-
-    layout->addWidget(simFrame);
-
-    // --- Row 4: Hardware Control & Data Management Actions ---
+    // --- Row 4: Hardware Actions ---
     auto *actionsRow = new QHBoxLayout();
-    auto *exportBtn = new QPushButton(tr("Export JSON"), this);
-    auto *importBtn = new QPushButton(tr("Import JSON"), this);
     m_refreshBtn = new QPushButton(tr("Refresh"), this);
     auto *tachBtn = new QPushButton(tr("Tach"), this);
     auto *previewBtn = new QPushButton(tr("Preview (dry-run)"), this);
-    auto *applyBtn = new QPushButton(tr("Apply"), this);
 
-    actionsRow->addWidget(exportBtn);
-    actionsRow->addWidget(importBtn);
-    actionsRow->addSpacing(15);
     actionsRow->addWidget(m_refreshBtn);
     actionsRow->addWidget(tachBtn);
     actionsRow->addWidget(previewBtn);
-    actionsRow->addWidget(applyBtn);
     actionsRow->addStretch();
     layout->addLayout(actionsRow);
 
-    // Hardware Status Feedback Label
+    // Hardware status feedback
     m_hwStatus = new QLabel(this);
     m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #00ff88; padding: 4px 8px; background-color: #1a221a; border: 1px solid #2e442e; border-radius: 4px;"));
-    m_hwStatus->setText(tr("Hardware: Standby (Click Apply to program 7-point curve to NCT6685D)"));
+    m_hwStatus->setText(tr("Curve applies automatically after each change"));
     layout->addWidget(m_hwStatus);
 
-    // --- Row 5: CLI Output / Log Console ---
+    // --- Row 4: CLI Output / Log Console ---
     m_view = new QPlainTextEdit(this);
     m_view->setReadOnly(true);
     m_view->setMaximumHeight(120);
     m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     layout->addWidget(m_view);
 
-    // Wire Presets
+    // Presets
     connect(silentBtn, &QPushButton::clicked, m_curve, &FanCurveWidget::setPresetSilent);
     connect(balancedBtn, &QPushButton::clicked, m_curve, &FanCurveWidget::setPresetBalanced);
     connect(perfBtn, &QPushButton::clicked, m_curve, &FanCurveWidget::setPresetPerformance);
@@ -122,52 +98,193 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     });
     connect(resetBtn, &QPushButton::clicked, m_curve, &FanCurveWidget::resetToDefault);
 
-    // Wire Point Modification Buttons
-    connect(addPtBtn, &QPushButton::clicked, this, [this]() {
-        int t = m_curve->simTemp();
-        int d = m_curve->dutyForTemp(t);
-        m_curve->addPointAt(t, d);
-    });
-    connect(delPtBtn, &QPushButton::clicked, this, [this]() {
-        m_curve->removePointNear(m_curve->simTemp());
-    });
+    // Every curve change is applied to hardware after a short debounce.
+    m_applyTimer = new QTimer(this);
+    m_applyTimer->setSingleShot(true);
+    connect(m_curve, &FanCurveWidget::curveChanged, this, &FanTab::onCurveChanged);
+    connect(m_applyTimer, &QTimer::timeout, this, &FanTab::autoApply);
+    m_applyProcess = new QProcess(this);
+    connect(m_applyProcess, &QProcess::finished, this, &FanTab::onApplyFinished);
 
-    // Wire Simulation
-    connect(m_simSlider, &QSlider::valueChanged, this, [this](int val) {
-        m_curve->setSimTemp(val);
-    });
-    connect(m_curve, &FanCurveWidget::simTempChanged, this, [this](int temp, int duty) {
-        int approxRpm = qRound(duty / 100.0 * 3000.0);
-        m_simTelemetry->setText(tr("Sim: %1°C  →  Fan Speed: %2% (~%3 RPM)")
-                                    .arg(temp)
-                                    .arg(duty)
-                                    .arg(approxRpm));
-    });
+    // Telemetry is polled only while this tab is visible. Privileged reads run
+    // asynchronously on a non-interactive process so the GUI never blocks.
+    m_telemetryTimer = new QTimer(this);
+    m_telemetryTimer->setInterval(1500);
+    connect(m_telemetryTimer, &QTimer::timeout, this, &FanTab::pollTelemetry);
+    m_fanProcess = new QProcess(this);
+    connect(m_fanProcess, &QProcess::finished, this, &FanTab::onFanFinished);
 
-    m_cycleTimer = new QTimer(this);
-    connect(m_cycleTimer, &QTimer::timeout, this, [this]() {
-        int cur = m_curve->simTemp();
-        if (cur >= 85) m_cycleDir = -1;
-        else if (cur <= 35) m_cycleDir = 1;
-        m_simSlider->setValue(cur + m_cycleDir);
-    });
-    connect(m_autoCycle, &QCheckBox::toggled, this, [this](bool on) {
-        if (on) m_cycleTimer->start(60);
-        else m_cycleTimer->stop();
-    });
-
-    // Wire JSON Export / Import
-    connect(exportBtn, &QPushButton::clicked, this, &FanTab::exportJson);
-    connect(importBtn, &QPushButton::clicked, this, &FanTab::importJson);
-
-    // Wire Hardware CLI Actions
+    // Hardware CLI actions
     connect(m_refreshBtn, &QPushButton::clicked, this, &FanTab::refresh);
     connect(tachBtn, &QPushButton::clicked, this, &FanTab::tach);
     connect(previewBtn, &QPushButton::clicked, this, &FanTab::preview);
-    connect(applyBtn, &QPushButton::clicked, this, &FanTab::apply);
+}
 
-    // Initialize simulation readout
-    m_curve->setSimTemp(50);
+void FanTab::onCurveChanged() {
+    m_applyTimer->start(autoApplyDelayMs);
+}
+
+void FanTab::privilegedInvocation(const QStringList &cliArgs, QString &program,
+                                  QStringList &args, QString &stdinData) {
+    program = QStringLiteral("sudo");
+    stdinData.clear();
+    const QString cached = msigcGetCachedPassword();
+    args = cached.isEmpty() ? QStringList{QStringLiteral("-n")}
+                            : QStringList{QStringLiteral("-S"), QStringLiteral("-p"), QString()};
+    args += msigcSudoCliPath();
+    args += cliArgs;
+    if (!cached.isEmpty()) stdinData = cached + QLatin1Char('\n');
+}
+
+bool FanTab::isAuthorizationError(const QString &output) {
+    return output.contains(QStringLiteral("authorization"), Qt::CaseInsensitive) ||
+           output.contains(QStringLiteral("password"), Qt::CaseInsensitive) ||
+           output.contains(QStringLiteral("needs root"), Qt::CaseInsensitive) ||
+           output.contains(QStringLiteral("polkit"), Qt::CaseInsensitive);
+}
+
+void FanTab::autoApply() {
+    if (m_applyProcess->state() != QProcess::NotRunning) {
+        m_applyPending = true;
+        return;
+    }
+    QString program;
+    QStringList args;
+    QString stdinData;
+    privilegedInvocation(applyArgs(false), program, args, stdinData);
+    m_hwStatus->setText(tr("Applying curve…"));
+    m_applyProcess->start(program, args);
+    if (!stdinData.isEmpty()) {
+        m_applyProcess->write(stdinData.toUtf8());
+        m_applyProcess->closeWriteChannel();
+    }
+}
+
+void FanTab::onApplyFinished(int exitCode, QProcess::ExitStatus exitStatus) {
+    Q_UNUSED(exitCode);
+    Q_UNUSED(exitStatus);
+    const QString out = QString::fromLocal8Bit(m_applyProcess->readAllStandardOutput()).trimmed();
+    const QString err = QString::fromLocal8Bit(m_applyProcess->readAllStandardError()).trimmed();
+    m_view->appendPlainText(out.isEmpty() ? err : out);
+    if (out.contains(QStringLiteral("fan apply ok"))) {
+        m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #00ff88; padding: 4px 8px; background-color: #1a221a; border: 1px solid #2e442e; border-radius: 4px;"));
+        m_hwStatus->setText(tr("✓ Hardware curve applied (7 points written to NCT6685D Bank 11)"));
+    } else if (isAuthorizationError(out) || isAuthorizationError(err) ||
+               (out.isEmpty() && !err.isEmpty()) || (out.startsWith(QStringLiteral("error:")))) {
+        m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #ff5555; padding: 4px 8px; background-color: #2a1515; border: 1px solid #552222; border-radius: 4px;"));
+        m_hwStatus->setText(tr("✗ Error: hardware control authorization required"));
+    } else {
+        m_hwStatus->setText(out.left(80));
+    }
+    if (m_applyPending) {
+        m_applyPending = false;
+        QTimer::singleShot(0, this, &FanTab::autoApply);
+    }
+}
+
+int FanTab::cpuTempFromSensorsJson(const QByteArray &json) {
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) return -1;
+
+    int fallback = -1;
+    int coreMax = -1;
+    for (const QJsonValue &chipVal : doc.array()) {
+        const QJsonObject chip = chipVal.toObject();
+        const QString name = chip.value(QStringLiteral("name")).toString();
+        for (const QJsonValue &tempVal : chip.value(QStringLiteral("temps")).toArray()) {
+            const QJsonObject temp = tempVal.toObject();
+            const double celsius = temp.value(QStringLiteral("celsius")).toDouble();
+            if (celsius < -40.0 || celsius > 135.0) continue;
+            const int value = qRound(celsius);
+            if (name == QStringLiteral("coretemp")) {
+                if (temp.value(QStringLiteral("label")).toString() == QStringLiteral("Package id 0")) {
+                    return value;
+                }
+                if (value > coreMax) coreMax = value;
+            }
+            if (value > fallback) fallback = value;
+        }
+    }
+    return coreMax >= 0 ? coreMax : fallback;
+}
+
+QPair<int, int> FanTab::fanFromTachJson(const QByteArray &json) {
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) return {-1, -1};
+
+    int fallbackRpm = -1;
+    int fallbackDuty = -1;
+    for (const QJsonValue &val : doc.array()) {
+        const QJsonObject fan = val.toObject();
+        const int channel = fan.value(QStringLiteral("channel")).toInt(-1);
+        const int rpm = fan.value(QStringLiteral("rpm")).toInt(0);
+        const int duty = fan.value(QStringLiteral("duty_percent")).toInt(0);
+        if (rpm <= 0 && duty <= 0) continue;
+        if (channel == 1 && rpm > 0) return {rpm, duty};
+        if (rpm > 0 && fallbackRpm < 0) {
+            fallbackRpm = rpm;
+            fallbackDuty = duty;
+        } else if (duty > 0 && fallbackDuty < 0) {
+            fallbackDuty = duty;
+        }
+    }
+    if (fallbackRpm >= 0) return {fallbackRpm, fallbackDuty};
+    if (fallbackDuty >= 0) return {-1, fallbackDuty};
+    return {-1, -1};
+}
+
+void FanTab::pollTelemetry() {
+    const int cpu = cpuTempFromSensorsJson(
+        msigcRunCli({QStringLiteral("sensors"), QStringLiteral("--json")}).toUtf8());
+    m_cpuLabel->setText(cpu >= 0 ? tr("CPU: %1 °C").arg(cpu) : tr("CPU: N/A"));
+    m_curve->setLiveTemp(cpu);
+
+    if (m_fanAuthBlocked || m_fanProcess->state() != QProcess::NotRunning) return;
+    QString program;
+    QStringList args;
+    QString stdinData;
+    privilegedInvocation({QStringLiteral("fan"), QStringLiteral("tach"), QStringLiteral("--json")},
+                         program, args, stdinData);
+    m_fanProcess->start(program, args);
+    if (!stdinData.isEmpty()) {
+        m_fanProcess->write(stdinData.toUtf8());
+        m_fanProcess->closeWriteChannel();
+    }
+}
+
+void FanTab::onFanFinished(int exitCode, QProcess::ExitStatus exitStatus) {
+    Q_UNUSED(exitCode);
+    Q_UNUSED(exitStatus);
+    const QString out = QString::fromLocal8Bit(m_fanProcess->readAllStandardOutput()).trimmed();
+    const QString err = QString::fromLocal8Bit(m_fanProcess->readAllStandardError()).trimmed();
+    if (isAuthorizationError(out) || isAuthorizationError(err)) {
+        m_fanAuthBlocked = true;
+        m_fanLabel->setText(tr("Fan: N/A (authorization required)"));
+        return;
+    }
+    const QPair<int, int> fan = fanFromTachJson(out.toUtf8());
+    if (fan.first >= 0) {
+        m_fanLabel->setText(tr("Fan: %1 RPM (%2%)").arg(fan.first).arg(fan.second));
+    } else if (fan.second >= 0) {
+        m_fanLabel->setText(tr("Fan: — RPM (%1%)").arg(fan.second));
+    } else {
+        m_fanLabel->setText(tr("Fan: N/A"));
+    }
+}
+
+void FanTab::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    if (!m_telemetryTimer->isActive()) {
+        pollTelemetry();
+        m_telemetryTimer->start();
+    }
+}
+
+void FanTab::hideEvent(QHideEvent *event) {
+    QWidget::hideEvent(event);
+    m_telemetryTimer->stop();
 }
 
 void FanTab::refresh() {
@@ -190,68 +307,6 @@ void FanTab::tach() {
 
 void FanTab::preview() {
     m_view->setPlainText(msigcRunCli(applyArgs(true)));
-}
-
-void FanTab::apply() {
-    const QString out = msigcRunSudoCli(applyArgs(false), this);
-    m_view->setPlainText(out);
-    if (out.contains(QStringLiteral("fan apply ok"))) {
-        const QString tachOut = msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("tach")}, this);
-        m_view->appendPlainText(tachOut);
-        QRegularExpression re(QStringLiteral("fan1:\\s*count=\\s*(\\d+).*?pwm=\\s*(\\d+)\\s*\\((\\d+)%\\)"));
-        auto m = re.match(tachOut);
-        if (m.hasMatch() && m_hwStatus) {
-            m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #00ff88; padding: 4px 8px; background-color: #1a221a; border: 1px solid #2e442e; border-radius: 4px;"));
-            m_hwStatus->setText(tr("✓ Hardware Curve Active: Fan1 running at %1% PWM (%2 count / raw PWM %3)")
-                                    .arg(m.captured(3))
-                                    .arg(m.captured(1))
-                                    .arg(m.captured(2)));
-        } else if (m_hwStatus) {
-            m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #00ff88; padding: 4px 8px; background-color: #1a221a; border: 1px solid #2e442e; border-radius: 4px;"));
-            m_hwStatus->setText(tr("✓ Hardware Curve Applied (7 points written to NCT6685D Bank 11)"));
-        }
-    } else if (out.startsWith(QStringLiteral("error:")) && m_hwStatus) {
-        m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #ff5555; padding: 4px 8px; background-color: #2a1515; border: 1px solid #552222; border-radius: 4px;"));
-        m_hwStatus->setText(tr("✗ Error: ") + out);
-    } else if (m_hwStatus) {
-        m_hwStatus->setText(out.left(80));
-    }
-}
-
-void FanTab::exportJson() {
-    QString path = QFileDialog::getSaveFileName(this, tr("Export Fan Curve JSON"),
-                                                QDir::homePath() + QStringLiteral("/fan-curve.json"),
-                                                tr("JSON Files (*.json)"));
-    if (!path.isEmpty()) {
-        QFile f(path);
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            f.write(m_curve->toJson());
-            f.close();
-        }
-    }
-    QApplication::clipboard()->setText(QString::fromUtf8(m_curve->toJson()));
-    m_view->setPlainText(tr("Fan curve JSON copied to clipboard%1\nPoints: %2")
-                             .arg(path.isEmpty() ? QString() : tr(" and saved to %1").arg(path))
-                             .arg(m_curve->toPointsString()));
-}
-
-void FanTab::importJson() {
-    QString path = QFileDialog::getOpenFileName(this, tr("Import Fan Curve JSON"),
-                                                QDir::homePath(),
-                                                tr("JSON Files (*.json)"));
-    if (!path.isEmpty()) {
-        QFile f(path);
-        if (f.open(QIODevice::ReadOnly)) {
-            QByteArray data = f.readAll();
-            f.close();
-            if (m_curve->fromJson(data)) {
-                m_view->setPlainText(tr("Successfully imported fan curve from %1\nPoints: %2")
-                                         .arg(path, m_curve->toPointsString()));
-            } else {
-                m_view->setPlainText(tr("Failed to parse fan curve JSON from %1").arg(path));
-            }
-        }
-    }
 }
 
 void FanTab::setLogsVisible(bool on) {

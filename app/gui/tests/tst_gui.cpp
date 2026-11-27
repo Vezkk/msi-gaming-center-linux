@@ -1,9 +1,85 @@
+#include <QApplication>
+#include <QFile>
+#include <QGroupBox>
+#include <QMessageBox>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScopedPointer>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 #include "../fancurvewidget.h"
+#include "../fantab.h"
+#include "../ledtab.h"
 #include "../toggleswitch.h"
 #include "../../sudohelper.h"
+
+namespace {
+
+// Local fake CLI + sudo: records every invocation and reports success without
+// touching hardware or credentials. Status reads deliberately return no
+// parseable bus line, so LedTab uses the shared-settings fallback.
+class LedCliStub {
+public:
+    LedCliStub() {
+        m_dir.reset(new QTemporaryDir);
+        m_log = m_dir->filePath(QStringLiteral("calls.log"));
+
+        const QString cli = m_dir->filePath(QStringLiteral("msi-gc"));
+        writeScript(cli, QStringLiteral(
+            "#!/bin/sh\n"
+            "echo \"$*\" >> '%1'\n"
+            "echo 'superio led set ok'\n"
+            "exit 0\n").arg(m_log));
+
+        const QString sudo = m_dir->filePath(QStringLiteral("sudo"));
+        writeScript(sudo, QStringLiteral(
+            "#!/bin/sh\n"
+            "echo \"sudo $*\" >> '%1'\n"
+            "echo 'superio led set ok'\n"
+            "exit 0\n").arg(m_log));
+
+        m_oldBin = qgetenv("MSI_GC_BIN");
+        m_oldAuth = qgetenv("MSI_GC_DEV_AUTH");
+        m_oldPath = qgetenv("PATH");
+        qputenv("MSI_GC_BIN", cli.toUtf8());
+        qputenv("MSI_GC_DEV_AUTH", "/dev/null");
+        qputenv("PATH", (m_dir->path() + QLatin1Char(':') + QString::fromLocal8Bit(m_oldPath)).toUtf8());
+    }
+
+    ~LedCliStub() {
+        qputenv("MSI_GC_BIN", m_oldBin);
+        qputenv("MSI_GC_DEV_AUTH", m_oldAuth);
+        qputenv("PATH", m_oldPath);
+    }
+
+    QString calls() const {
+        QFile f(m_log);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString::fromUtf8(f.readAll());
+    }
+
+private:
+    static void writeScript(const QString &path, const QString &body) {
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(body.toUtf8());
+            f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        }
+    }
+
+    QScopedPointer<QTemporaryDir> m_dir;
+    QString m_log;
+    QByteArray m_oldBin;
+    QByteArray m_oldAuth;
+    QByteArray m_oldPath;
+};
+
+} // namespace
 
 class TestGui : public QObject {
     Q_OBJECT
@@ -119,19 +195,163 @@ private slots:
         QVERIFY(!w.fromPointsString(QStringLiteral("")));
     }
 
-    void testJsonRoundtrip() {
+    void testLiveTempClampAndHide() {
         FanCurveWidget w;
+        w.setLiveTemp(-1);
+        QCOMPARE(w.liveTemp(), -1);
+        w.setLiveTemp(200);
+        QCOMPARE(w.liveTemp(), 100);
+        w.setLiveTemp(42);
+        QCOMPARE(w.liveTemp(), 42);
+    }
+
+    void testCurveLineDoubleClickAddsPoint() {
+        FanCurveWidget w;
+        w.resize(480, 280);
+        w.setPoints({{30, 20}, {70, 70}});
+
+        QTest::mouseDClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(253, 145));
+
+        QCOMPARE(w.points().size(), 3);
+        QCOMPARE(w.points().at(1).temp, 50);
+        QCOMPARE(w.points().at(1).duty, 45);
+    }
+
+    void testDoubleClickNearExistingPointAddsPoint() {
+        FanCurveWidget w;
+        w.resize(480, 280);
+        w.setPoints({{30, 20}, {70, 70}});
+
+        QTest::mouseDClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(180, 200));
+
+        QCOMPARE(w.points().size(), 3);
+        QCOMPARE(w.points().at(1).temp, 33);
+        QCOMPARE(w.points().at(1).duty, 20);
+    }
+
+    void testSingleClickDoesNotAddPoint() {
+        FanCurveWidget w;
+        w.resize(480, 280);
+        w.setPoints({{30, 20}, {70, 70}});
+
+        QTest::mouseClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(253, 145));
+
+        QCOMPARE(w.points().size(), 2);
+    }
+
+    void testDoubleClickAwayFromCurveDoesNotAddPoint() {
+        FanCurveWidget w;
+        w.resize(480, 280);
+        w.setPoints({{30, 20}, {70, 70}});
+
+        QTest::mouseDClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(240, 40));
+
+        QCOMPARE(w.points().size(), 2);
+    }
+
+    void testLineDoubleClickRespectsPointLimit() {
+        FanCurveWidget w;
+        w.resize(480, 280);
         w.setPresetBalanced();
-        QByteArray json = w.toJson();
-        QVERIFY(!json.isEmpty());
 
-        FanCurveWidget w2;
-        w2.setPresetFullSpeed();
-        QVERIFY(w2.fromJson(json));
-        QCOMPARE(w2.toPointsString(), w.toPointsString());
+        bool infoShown = false;
+        QTimer::singleShot(0, [&infoShown]() {
+            QWidget *modal = QApplication::activeModalWidget();
+            if (modal) {
+                infoShown = true;
+                modal->close();
+            }
+        });
 
-        // Invalid JSON rejection
-        QVERIFY(!w2.fromJson(QByteArray("not a valid json")));
+        QTest::mouseDClick(&w, Qt::LeftButton, Qt::NoModifier, QPoint(284, 150));
+
+        QCOMPARE(w.points().size(), 7);
+        QVERIFY(infoShown);
+    }
+
+    void testCurveChangeStartsApplyTimer() {
+        FanTab tab;
+        auto *timer = tab.findChild<QTimer *>();
+        QVERIFY(timer);
+        QVERIFY(!timer->isActive());
+
+        tab.curveWidget()->setPresetSilent();
+
+        QVERIFY(timer->isActive());
+        QCOMPARE(timer->interval(), 200);
+        timer->stop();
+    }
+
+    void testCurveHitTestDistance() {
+        class CurveHitProbe : public FanCurveWidget {
+        public:
+            using FanCurveWidget::curveHitTest;
+            using FanCurveWidget::toWidgetPos;
+        };
+
+        CurveHitProbe w;
+        w.resize(480, 280);
+        w.setPoints({{30, 20}, {70, 70}});
+
+        QCOMPARE(w.curveHitTest(w.toWidgetPos(50, 45)), 0);
+        QCOMPARE(w.curveHitTest(QPointF(240, 40)), -1);
+    }
+
+    void testCpuTempFromSensorsJson() {
+        const QByteArray withPackage = R"([
+            {"name":"acpitz","temps":[{"label":"temp1","celsius":28.0}]},
+            {"name":"nvme","temps":[{"label":"Composite","celsius":45.85}]},
+            {"name":"coretemp","temps":[{"label":"Core 0","celsius":60.0},
+                                        {"label":"Core 1","celsius":62.0},
+                                        {"label":"Package id 0","celsius":61.0}]}
+        ])";
+        QCOMPARE(FanTab::cpuTempFromSensorsJson(withPackage), 61);
+
+        const QByteArray coresOnly = R"([
+            {"name":"coretemp","temps":[{"label":"Core 0","celsius":60.0},
+                                        {"label":"Core 1","celsius":62.0}]}
+        ])";
+        QCOMPARE(FanTab::cpuTempFromSensorsJson(coresOnly), 62);
+        QCOMPARE(FanTab::cpuTempFromSensorsJson(QByteArray("not json")), -1);
+    }
+
+    void testFanFromTachJson() {
+        const QByteArray tach = R"([
+            {"channel":0,"count":800,"rpm":0,"pwm":0,"duty_percent":0},
+            {"channel":1,"count":839,"rpm":1609,"pwm":51,"duty_percent":20}
+        ])";
+        QCOMPARE(FanTab::fanFromTachJson(tach), qMakePair(1609, 20));
+        QCOMPARE(FanTab::fanFromTachJson(QByteArray("not json")), qMakePair(-1, -1));
+    }
+
+    void testPrivilegedInvocationIsNonInteractive() {
+        const QByteArray oldBin = qgetenv("MSI_GC_BIN");
+        const QByteArray oldAuth = qgetenv("MSI_GC_DEV_AUTH");
+        qputenv("MSI_GC_BIN", "/usr/bin/true");
+        qputenv("MSI_GC_DEV_AUTH", "/bin/true");
+
+        QString program;
+        QStringList args;
+        QString stdinData;
+        FanTab::privilegedInvocation({QStringLiteral("fan"), QStringLiteral("tach"), QStringLiteral("--json")},
+                                     program, args, stdinData);
+
+        QCOMPARE(program, QStringLiteral("sudo"));
+        QVERIFY(args.contains(QStringLiteral("-n")));
+        QVERIFY(!args.contains(QStringLiteral("-S")));
+        QVERIFY(stdinData.isEmpty());
+        QVERIFY(args.contains(QStringLiteral("fan")));
+        QVERIFY(args.contains(QStringLiteral("--json")));
+
+        qputenv("MSI_GC_BIN", oldBin);
+        qputenv("MSI_GC_DEV_AUTH", oldAuth);
+    }
+
+    void testAuthorizationErrorIsDetected() {
+        QVERIFY(FanTab::isAuthorizationError(QStringLiteral("error: authorization required (run ./run.sh --auth-setup)")));
+        QVERIFY(FanTab::isAuthorizationError(QStringLiteral("sudo: a password is required")));
+        QVERIFY(FanTab::isAuthorizationError(QStringLiteral("fan tach failed: refused: /dev/port needs root")));
+        QVERIFY(!FanTab::isAuthorizationError(QStringLiteral("fan tach (bank 1, read-only):")));
     }
 
     void testAddAndRemovePoints() {
@@ -154,6 +374,99 @@ private slots:
         QCOMPARE(w.points().size(), 2);
         QCOMPARE(w.points().at(0).temp, 30);
         QCOMPARE(w.points().at(1).temp, 70);
+    }
+
+    // --- LedTab Tests ---
+    void testLedSwatchMatchesHex() {
+        LedTab tab;
+        auto *swatch = tab.findChild<QLabel *>(QStringLiteral("ledSwatch"));
+        auto *hex = tab.findChild<QLabel *>(QStringLiteral("ledHex"));
+        QVERIFY(swatch != nullptr);
+        QVERIFY(hex != nullptr);
+        QVERIFY(swatch->styleSheet().contains(hex->text(), Qt::CaseInsensitive));
+    }
+
+    void testLedDiagnosticsHiddenByDefault() {
+        LedTab tab;
+        auto *diag = tab.findChild<QGroupBox *>(QStringLiteral("diagnostics"));
+        QVERIFY(diag != nullptr);
+        QVERIFY(diag->isHidden());
+
+        auto *view = diag->findChild<QPlainTextEdit *>();
+        QVERIFY(view != nullptr);
+        QVERIFY(view->maximumHeight() > 0);
+        QVERIFY(view->maximumHeight() <= 120);
+
+        tab.setLogsVisible(true);
+        QVERIFY(!diag->isHidden());
+        tab.setLogsVisible(false);
+        QVERIFY(diag->isHidden());
+    }
+
+    void testLedEffectButtonsContract() {
+        LedTab tab;
+        for (int mode = 0; mode < 3; ++mode) {
+            QPushButton *btn = tab.effectButton(mode);
+            QVERIFY(btn != nullptr);
+            QVERIFY(btn->isCheckable());
+        }
+        tab.setEffectMode(1);
+        QCOMPARE(tab.currentMode(), 1);
+        QVERIFY(tab.effectButton(1)->isChecked());
+    }
+
+    void testLedPowerToggleCancelsPendingApply() {
+        const bool oldRgbOn = msigcLedRgbOn(true);
+        msigcSetLedRgbOn(true);
+        {
+            LedCliStub stub;
+            LedTab tab;
+
+            tab.effectButton(1)->click(); // Rainbow starts the 200 ms debounce
+            tab.rgbToggle()->click();     // power off must cancel the pending write
+
+            QTest::qWait(350);
+            const QString calls = stub.calls();
+            QVERIFY(calls.contains(QStringLiteral("led off")));
+            QVERIFY(!calls.contains(QStringLiteral("led set")));
+        }
+        msigcSetLedRgbOn(oldRgbOn);
+    }
+
+    void testLedExternalSyncRefreshesDedupKey() {
+        const QString oldRgb = msigcLedLastRgb();
+        const int oldMode = msigcLedLastMode();
+        msigcSetLedLast(QStringLiteral("#400000"), 0);
+        {
+            LedCliStub stub;
+            LedTab tab;
+            QTest::qWait(50); // let the constructor's file-watcher sync settle
+
+            QPushButton *red = nullptr;
+            for (QPushButton *btn : tab.findChildren<QPushButton *>()) {
+                if (btn->accessibleName() == QStringLiteral("Red")) {
+                    red = btn;
+                    break;
+                }
+            }
+            QVERIFY(red != nullptr);
+
+            red->click();
+            QTest::qWait(350);
+            QVERIFY(stub.calls().contains(QStringLiteral("--rgb=ff0000")));
+
+            msigcSetLedLast(QStringLiteral("#00ff00"), 0); // external actor
+            tab.syncFromExternalState();
+            auto *hex = tab.findChild<QLabel *>(QStringLiteral("ledHex"));
+            QCOMPARE(hex->text(), QStringLiteral("#00ff00"));
+            QTest::qWait(50);
+
+            const int before = stub.calls().count(QStringLiteral("led set"));
+            red->click();
+            QTest::qWait(350);
+            QCOMPARE(stub.calls().count(QStringLiteral("led set")), before + 1);
+        }
+        msigcSetLedLast(oldRgb, oldMode);
     }
 
     // --- SudoHelper Tests ---

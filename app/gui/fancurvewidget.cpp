@@ -2,15 +2,14 @@
 #include <QAction>
 #include <QFont>
 #include <QFontMetrics>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLinearGradient>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <algorithm>
+#include <cmath>
 
 FanCurveWidget::FanCurveWidget(QWidget *parent) : QWidget(parent) {
     setMinimumSize(480, 280);
@@ -29,7 +28,6 @@ void FanCurveWidget::setPresetSilent() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::setPresetBalanced() {
@@ -37,7 +35,6 @@ void FanCurveWidget::setPresetBalanced() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::setPresetPerformance() {
@@ -45,7 +42,6 @@ void FanCurveWidget::setPresetPerformance() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::setPresetFullSpeed() {
@@ -53,7 +49,6 @@ void FanCurveWidget::setPresetFullSpeed() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::setPresetOemGaming() {
@@ -61,7 +56,6 @@ void FanCurveWidget::setPresetOemGaming() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::setPresetOemSilent() {
@@ -69,7 +63,6 @@ void FanCurveWidget::setPresetOemSilent() {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 const QVector<CurvePoint>& FanCurveWidget::points() const {
@@ -85,7 +78,6 @@ void FanCurveWidget::setPoints(const QVector<CurvePoint>& pts) {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 QString FanCurveWidget::toPointsString() const {
@@ -116,47 +108,13 @@ bool FanCurveWidget::fromPointsString(const QString &str) {
     return false;
 }
 
-QByteArray FanCurveWidget::toJson() const {
-    QJsonObject root;
-    root[QStringLiteral("knob_mode")] = QStringLiteral("Custom");
-    root[QStringLiteral("name_type")] = QStringLiteral("Cpu");
-    QJsonArray arr;
-    for (const auto &p : m_points) {
-        QJsonObject pt;
-        pt[QStringLiteral("temperature")] = p.temp;
-        pt[QStringLiteral("duty")] = p.duty;
-        arr.append(pt);
-    }
-    root[QStringLiteral("points")] = arr;
-    return QJsonDocument(root).toJson(QJsonDocument::Indented);
+int FanCurveWidget::liveTemp() const {
+    return m_liveTemp;
 }
 
-bool FanCurveWidget::fromJson(const QByteArray &data) {
-    QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) return false;
-    QJsonObject root = doc.object();
-    QJsonArray arr = root[QStringLiteral("points")].toArray();
-    if (arr.size() < 2) return false;
-    QVector<CurvePoint> pts;
-    for (const auto &val : arr) {
-        QJsonObject o = val.toObject();
-        int t = o[QStringLiteral("temperature")].toInt();
-        int d = o[QStringLiteral("duty")].toInt();
-        pts.append({qBound(0, t, 120), qBound(0, d, 100)});
-    }
-    setPoints(pts);
-    return true;
-}
-
-int FanCurveWidget::simTemp() const {
-    return m_simTemp;
-}
-
-void FanCurveWidget::setSimTemp(int t) {
-    m_simTemp = qBound(0, t, 100);
+void FanCurveWidget::setLiveTemp(int temp) {
+    m_liveTemp = (temp < 0) ? -1 : qBound(0, temp, 100);
     update();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 int FanCurveWidget::dutyForTemp(int temp) const {
@@ -189,7 +147,6 @@ void FanCurveWidget::addPointAt(int temp, int duty) {
     m_selectedIndex = -1;
     update();
     emit curveChanged();
-    emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
 }
 
 void FanCurveWidget::removeSelectedPoint() {
@@ -199,8 +156,7 @@ void FanCurveWidget::removeSelectedPoint() {
         m_dragIndex = -1;
         update();
         emit curveChanged();
-        emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
-    }
+        }
 }
 
 void FanCurveWidget::removePointNear(int temp) {
@@ -219,8 +175,7 @@ void FanCurveWidget::removePointNear(int temp) {
         m_selectedIndex = -1;
         update();
         emit curveChanged();
-        emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
-    }
+        }
 }
 
 QRectF FanCurveWidget::plotArea() const {
@@ -255,6 +210,43 @@ int FanCurveWidget::hitTest(const QPointF &pos) const {
         }
     }
     return -1;
+}
+
+namespace {
+qreal distanceToSegment(const QPointF &p, const QPointF &a, const QPointF &b) {
+    const qreal dx = b.x() - a.x();
+    const qreal dy = b.y() - a.y();
+    const qreal lenSq = dx * dx + dy * dy;
+    if (lenSq <= 0) return std::hypot(p.x() - a.x(), p.y() - a.y());
+    const qreal t = qBound(0.0, ((p.x() - a.x()) * dx + (p.y() - a.y()) * dy) / lenSq, 1.0);
+    return std::hypot(p.x() - (a.x() + t * dx), p.y() - (a.y() + t * dy));
+}
+} // namespace
+
+int FanCurveWidget::curveHitTest(const QPointF &pos) const {
+    if (m_points.size() < 2) return -1;
+
+    const QRectF plot = plotArea();
+    const QPointF first = toWidgetPos(m_points.first().temp, m_points.first().duty);
+    const QPointF last = toWidgetPos(m_points.last().temp, m_points.last().duty);
+
+    int bestIdx = -1;
+    qreal bestDist = 10.0;
+    auto consider = [&](const QPointF &a, const QPointF &b, int idx) {
+        const qreal d = distanceToSegment(pos, a, b);
+        if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+        }
+    };
+
+    consider(QPointF(plot.left(), first.y()), first, 0);
+    for (int i = 0; i < m_points.size() - 1; ++i) {
+        consider(toWidgetPos(m_points[i].temp, m_points[i].duty),
+                 toWidgetPos(m_points[i + 1].temp, m_points[i + 1].duty), i);
+    }
+    consider(last, QPointF(plot.right(), last.y()), m_points.size() - 2);
+    return bestIdx;
 }
 
 void FanCurveWidget::paintEvent(QPaintEvent *) {
@@ -331,13 +323,13 @@ void FanCurveWidget::paintEvent(QPaintEvent *) {
     fillPath.closeSubpath();
 
     QLinearGradient grad(0, plot.top(), 0, plot.bottom());
-    grad.setColorAt(0.0, QColor(255, 42, 64, 80));
-    grad.setColorAt(1.0, QColor(255, 42, 64, 5));
+    grad.setColorAt(0.0, QColor(0, 210, 255, 80));
+    grad.setColorAt(1.0, QColor(0, 210, 255, 5));
     p.setBrush(grad);
     p.setPen(Qt::NoPen);
     p.drawPath(fillPath);
 
-    p.setPen(QPen(QColor(255, 42, 64), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setPen(QPen(QColor(0, 210, 255), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.drawLine(QPointF(plot.left(), firstPos.y()), firstPos);
     for (int i = 0; i < m_points.size() - 1; ++i) {
         p.drawLine(toWidgetPos(m_points[i].temp, m_points[i].duty),
@@ -345,29 +337,31 @@ void FanCurveWidget::paintEvent(QPaintEvent *) {
     }
     p.drawLine(lastPos, QPointF(plot.right(), lastPos.y()));
 
-    int curDuty = dutyForTemp(m_simTemp);
-    QPointF simPos = toWidgetPos(m_simTemp, curDuty);
+    if (m_liveTemp >= 0) {
+        const int curDuty = dutyForTemp(m_liveTemp);
+        const QPointF livePos = toWidgetPos(m_liveTemp, curDuty);
 
-    p.setPen(QPen(QColor(0, 210, 255, 180), 1, Qt::DashLine));
-    p.drawLine(QPointF(simPos.x(), plot.bottom()), simPos);
-    p.drawLine(QPointF(plot.left(), simPos.y()), simPos);
+        p.setPen(QPen(QColor(0, 210, 255, 180), 1, Qt::DashLine));
+        p.drawLine(QPointF(livePos.x(), plot.bottom()), livePos);
+        p.drawLine(QPointF(plot.left(), livePos.y()), livePos);
 
-    p.setPen(QPen(QColor(0, 210, 255), 2));
-    p.setBrush(QColor(0, 210, 255, 120));
-    p.drawEllipse(simPos, 7, 7);
-    p.setBrush(Qt::white);
-    p.drawEllipse(simPos, 3, 3);
+        p.setPen(QPen(QColor(0, 210, 255), 2));
+        p.setBrush(QColor(0, 210, 255, 120));
+        p.drawEllipse(livePos, 7, 7);
+        p.setBrush(Qt::white);
+        p.drawEllipse(livePos, 3, 3);
 
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(10, 25, 40, 210));
-    QRectF simBadge(simPos.x() - 32, simPos.y() - 24, 64, 18);
-    if (simBadge.top() < plot.top()) simBadge.moveTop(simPos.y() + 8);
-    if (simBadge.left() < plot.left()) simBadge.moveLeft(plot.left() + 4);
-    if (simBadge.right() > plot.right()) simBadge.moveRight(plot.right() - 4);
-    p.drawRoundedRect(simBadge, 3, 3);
-    p.setPen(QColor(0, 210, 255));
-    p.setFont(tickFont);
-    p.drawText(simBadge, Qt::AlignCenter, QStringLiteral("%1°C | %2%").arg(m_simTemp).arg(curDuty));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(10, 25, 40, 210));
+        QRectF liveBadge(livePos.x() - 32, livePos.y() - 24, 64, 18);
+        if (liveBadge.top() < plot.top()) liveBadge.moveTop(livePos.y() + 8);
+        if (liveBadge.left() < plot.left()) liveBadge.moveLeft(plot.left() + 4);
+        if (liveBadge.right() > plot.right()) liveBadge.moveRight(plot.right() - 4);
+        p.drawRoundedRect(liveBadge, 3, 3);
+        p.setPen(QColor(0, 210, 255));
+        p.setFont(tickFont);
+        p.drawText(liveBadge, Qt::AlignCenter, QStringLiteral("%1°C | %2%").arg(m_liveTemp).arg(curDuty));
+    }
 
     for (int i = 0; i < m_points.size(); ++i) {
         QPointF ptPos = toWidgetPos(m_points[i].temp, m_points[i].duty);
@@ -377,12 +371,12 @@ void FanCurveWidget::paintEvent(QPaintEvent *) {
 
         if (isSelected || isHovered || isDragged) {
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(255, 42, 64, 90));
+            p.setBrush(QColor(0, 210, 255, 90));
             p.drawEllipse(ptPos, 11, 11);
         }
 
-        p.setPen(QPen(QColor(255, 42, 64), 2));
-        p.setBrush(isSelected ? QColor(255, 200, 200) : Qt::white);
+        p.setPen(QPen(QColor(0, 210, 255), 2));
+        p.setBrush(isSelected ? QColor(200, 240, 255) : Qt::white);
         p.drawEllipse(ptPos, 6, 6);
     }
 
@@ -405,7 +399,7 @@ void FanCurveWidget::paintEvent(QPaintEvent *) {
         if (tipX + tw > plot.right() - 4) tipX = plot.right() - tw - 4;
 
         QRectF tipRect(tipX, tipY, tw, th);
-        p.setPen(QPen(QColor(255, 42, 64), 1.5));
+        p.setPen(QPen(QColor(0, 210, 255), 1.5));
         p.setBrush(QColor(24, 28, 36, 240));
         p.drawRoundedRect(tipRect, 4, 4);
 
@@ -444,7 +438,6 @@ void FanCurveWidget::mouseMoveEvent(QMouseEvent *e) {
         m_points[m_dragIndex].duty = newDuty;
         update();
         emit curveChanged();
-        emit simTempChanged(m_simTemp, dutyForTemp(m_simTemp));
     } else {
         int hit = hitTest(e->position());
         if (hit != m_hoverIndex) {
@@ -464,28 +457,31 @@ void FanCurveWidget::mouseReleaseEvent(QMouseEvent *e) {
 }
 
 void FanCurveWidget::mouseDoubleClickEvent(QMouseEvent *e) {
-    if (e->button() == Qt::LeftButton) {
-        int t = 0, d = 0;
-        fromWidgetPos(e->position(), t, d);
-        addPointAt(t, d);
+    if (e->button() != Qt::LeftButton) return;
+    if (curveHitTest(e->position()) < 0) return;
+    if (m_points.size() >= 7) {
+        QMessageBox::information(
+            this,
+            tr("Fan curve point limit"),
+            tr("This hardware supports a maximum of 7 control points. "
+               "Right-click an existing point and choose Delete Point before adding a new one."));
+        return;
     }
+
+    int t = 0, d = 0;
+    fromWidgetPos(e->position(), t, d);
+    addPointAt(t, d);
 }
 
 void FanCurveWidget::contextMenuEvent(QContextMenuEvent *e) {
-    int hit = hitTest(e->pos());
+    const int hit = hitTest(e->pos());
+    if (hit < 0) return;
+
+    m_selectedIndex = hit;
     QMenu menu(this);
-    if (hit >= 0) {
-        m_selectedIndex = hit;
-        QAction *delAct = menu.addAction(tr("Delete Point (%1°C, %2%)").arg(m_points[hit].temp).arg(m_points[hit].duty));
-        delAct->setEnabled(m_points.size() > 2);
-        connect(delAct, &QAction::triggered, this, &FanCurveWidget::removeSelectedPoint);
-    } else {
-        int t = 0, d = 0;
-        fromWidgetPos(e->pos(), t, d);
-        QAction *addAct = menu.addAction(tr("Add Point Here (%1°C, %2%)").arg(t).arg(d));
-        addAct->setEnabled(m_points.size() < 7);
-        connect(addAct, &QAction::triggered, [this, t, d]() { addPointAt(t, d); });
-    }
+    QAction *delAct = menu.addAction(tr("Delete Point (%1°C, %2%)").arg(m_points[hit].temp).arg(m_points[hit].duty));
+    delAct->setEnabled(m_points.size() > 2);
+    connect(delAct, &QAction::triggered, this, &FanCurveWidget::removeSelectedPoint);
     menu.exec(e->globalPos());
 }
 
