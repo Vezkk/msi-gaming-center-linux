@@ -114,11 +114,44 @@ if [ -f "$ROOT/app/packaging/debian/source/format" ]; then
 fi
 
 # --- No recipe may compile on the user machine ---
-for recipe in app/packaging/PKGBUILD app/packaging/rpm/msi-gc.spec; do
+for recipe in \
+  app/packaging/PKGBUILD \
+  app/packaging/rpm/msi-gc.spec \
+  app/packaging/debian/rules
+do
+  [ -f "$ROOT/$recipe" ] || { fail "missing recipe: $recipe"; continue; }
   if grep -q 'cargo build' "$ROOT/$recipe"; then
     fail "$recipe still runs cargo build"
   fi
 done
+
+# --- Debian recipe is binary-only: prebuilt payload, no local toolchain ---
+control="$ROOT/app/packaging/debian/control"
+grep -Eq '^Build-Depends:[[:space:]]*debhelper-compat \(= 13\)[[:space:]]*$' "$control" \
+  || fail 'debian/control Build-Depends is not debhelper-compat (= 13) only'
+grep -Fxq 'Depends: ${shlibs:Depends}, ${misc:Depends}, pkexec, polkitd, udev' "$control" \
+  || fail 'debian/control runtime Depends mismatch'
+
+rules="$ROOT/app/packaging/debian/rules"
+for step in build test clean install; do
+  grep -Eq "^override_dh_auto_${step}:" "$rules" \
+    || fail "debian/rules does not override dh_auto_${step}"
+done
+grep -Eq '^[[:space:]]*dh_install[[:space:]]*$' "$rules" \
+  || fail 'debian/rules does not call dh_install'
+if grep -Eq '(^|[[:space:]])(cargo|rustc|qmake6?|make)([[:space:]]|$)' "$rules"; then
+  fail 'debian/rules still invokes a compiler or build tool'
+fi
+
+# --- Debian install sources stay repo-relative; CI stages the binaries ---
+install_file="$ROOT/app/packaging/debian/msi-gc.install"
+if grep -Eq '^[[:space:]]*/' "$install_file"; then
+  fail 'debian/msi-gc.install contains an absolute source path'
+fi
+grep -Fq 'app/target/release/msi-gc usr/bin' "$install_file" \
+  || fail 'debian/msi-gc.install does not install the staged CLI'
+grep -Fq 'app/gui/build/msi-gc-gui usr/bin' "$install_file" \
+  || fail 'debian/msi-gc.install does not install the staged GUI'
 
 if [ "$failures" -ne 0 ]; then
   printf '%d packaging check(s) failed\n' "$failures" >&2

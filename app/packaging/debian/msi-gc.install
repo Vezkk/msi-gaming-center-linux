@@ -1,3 +1,4 @@
+# Repo-relative sources only: CI stages prebuilt binaries at these paths; nothing builds locally.
 app/target/release/msi-gc usr/bin
 app/gui/build/msi-gc-gui usr/bin
 app/packaging/msi-gc.desktop usr/share/applications
