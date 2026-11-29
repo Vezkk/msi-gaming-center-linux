@@ -138,8 +138,25 @@ pub fn read_backup(ci: u8) -> std::io::Result<sio::SmartFanSlot> {
 
 /// Space-separated lowercase hex of a byte slice (for --dry-run output).
 pub fn hex_string(data: &[u8]) -> String {
-    data.iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+    use std::fmt::Write;
+    let mut out = String::with_capacity(data.len() * 3);
+    for (i, byte) in data.iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hex_string;
+
+    #[test]
+    fn hex_string_formats_empty_one_and_many_bytes() {
+        assert_eq!(hex_string(&[]), "");
+        assert_eq!(hex_string(&[0xab]), "ab");
+        assert_eq!(hex_string(&[0x00, 0x0f, 0x10, 0xff]), "00 0f 10 ff");
+    }
 }

@@ -2,6 +2,7 @@
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileSystemWatcher>
 #include <QGroupBox>
 #include <QMessageBox>
 #include <QLabel>
@@ -29,12 +30,15 @@ namespace {
 // parseable bus line, so LedTab uses the shared-settings fallback.
 class LedCliStub {
 public:
-    explicit LedCliStub(bool ok = true) {
+    explicit LedCliStub(bool ok = true, const QString &statusLine = QString()) {
         m_dir.reset(new QTemporaryDir);
         m_log = m_dir->filePath(QStringLiteral("calls.log"));
 
-        const QString result = ok ? QStringLiteral("echo 'superio led set ok'\nexit 0\n")
-                                  : QStringLiteral("echo 'simulated apply failure' >&2\nexit 1\n");
+        QString result = ok ? QStringLiteral("echo 'superio led set ok'\nexit 0\n")
+                            : QStringLiteral("echo 'simulated apply failure' >&2\nexit 1\n");
+        if (ok && !statusLine.isEmpty()) {
+            result.prepend(QStringLiteral("echo '%1'\n").arg(statusLine));
+        }
 
         const QString cli = m_dir->filePath(QStringLiteral("msi-gc"));
         writeScript(cli, QStringLiteral(
@@ -83,6 +87,135 @@ private:
     QByteArray m_oldBin;
     QByteArray m_oldAuth;
     QByteArray m_oldPath;
+};
+
+// Fake dev-auth script and sudo. Counts how often the cached password is
+// fetched from the script; two CLI writes must need only one --get call.
+class DevAuthStub {
+public:
+    DevAuthStub() {
+        m_dir.reset(new QTemporaryDir);
+        m_log = m_dir->filePath(QStringLiteral("auth.log"));
+        const QString script = m_dir->filePath(QStringLiteral("dev-auth.sh"));
+        writeScript(script, QStringLiteral(
+            "#!/bin/sh\n"
+            "echo \"$*\" >> '%1'\n"
+            "if [ \"$1\" = \"--get\" ]; then echo pass123; fi\n"
+            "exit 0\n").arg(m_log));
+        const QString sudo = m_dir->filePath(QStringLiteral("sudo"));
+        writeScript(sudo, QStringLiteral(
+            "#!/bin/sh\n"
+            "echo \"sudo $*\" >> '%1'\n"
+            "exit 0\n").arg(m_log));
+
+        m_oldAuth = qgetenv("MSI_GC_DEV_AUTH");
+        m_oldPath = qgetenv("PATH");
+        m_oldTrace = qgetenv("MSI_GC_TRACE");
+        qputenv("MSI_GC_DEV_AUTH", script.toUtf8());
+        qputenv("PATH", (m_dir->path() + QLatin1Char(':') + QString::fromLocal8Bit(m_oldPath)).toUtf8());
+        qputenv("MSI_GC_TRACE", "/dev/null");
+    }
+
+    ~DevAuthStub() {
+        qputenv("MSI_GC_DEV_AUTH", m_oldAuth);
+        qputenv("PATH", m_oldPath);
+        if (m_oldTrace.isEmpty()) qunsetenv("MSI_GC_TRACE");
+        else qputenv("MSI_GC_TRACE", m_oldTrace);
+    }
+
+    int getCount() const {
+        QFile f(m_log);
+        if (!f.open(QIODevice::ReadOnly)) return 0;
+        return QString::fromUtf8(f.readAll()).count(QStringLiteral("--get"));
+    }
+
+private:
+    static void writeScript(const QString &path, const QString &body) {
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(body.toUtf8());
+            f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        }
+    }
+
+    QScopedPointer<QTemporaryDir> m_dir;
+    QString m_log;
+    QByteArray m_oldAuth;
+    QByteArray m_oldPath;
+    QByteArray m_oldTrace;
+};
+
+// Mutable credential store: external --setup writes a new password under the
+// same script path. Fake sudo rejects anything but the current expected one.
+class MutableAuthStub {
+public:
+    MutableAuthStub() {
+        m_dir.reset(new QTemporaryDir);
+        m_log = m_dir->filePath(QStringLiteral("auth.log"));
+        m_passwordFile = m_dir->filePath(QStringLiteral("password"));
+        m_expectedFile = m_dir->filePath(QStringLiteral("expected"));
+        const QString script = m_dir->filePath(QStringLiteral("dev-auth.sh"));
+        writeFile(script, QStringLiteral(
+            "#!/bin/sh\n"
+            "echo \"$*\" >> '%1'\n"
+            "if [ \"$1\" = \"--get\" ]; then cat '%2'; fi\n"
+            "if [ \"$1\" = \"--clear\" ]; then echo clear-called >> '%1'; fi\n"
+            "exit 0\n").arg(m_log, m_passwordFile));
+        const QString sudo = m_dir->filePath(QStringLiteral("sudo"));
+        writeFile(sudo, QStringLiteral(
+            "#!/bin/sh\n"
+            "read -r pass || true\n"
+            "echo \"sudo:$pass:$*\" >> '%1'\n"
+            "expected=$(cat '%2')\n"
+            "if [ \"$pass\" = \"$expected\" ]; then echo 'ok'; exit 0; fi\n"
+            "echo 'sudo: incorrect password' >&2\n"
+            "exit 1\n").arg(m_log, m_expectedFile));
+        setPermissions(script);
+        setPermissions(sudo);
+
+        m_oldAuth = qgetenv("MSI_GC_DEV_AUTH");
+        m_oldPath = qgetenv("PATH");
+        m_oldTrace = qgetenv("MSI_GC_TRACE");
+        qputenv("MSI_GC_DEV_AUTH", script.toUtf8());
+        qputenv("PATH", (m_dir->path() + QLatin1Char(':') + QString::fromLocal8Bit(m_oldPath)).toUtf8());
+        qputenv("MSI_GC_TRACE", "/dev/null");
+        setStoredPassword(QStringLiteral("pass1"));
+        setExpectedPassword(QStringLiteral("pass1"));
+    }
+
+    ~MutableAuthStub() {
+        qputenv("MSI_GC_DEV_AUTH", m_oldAuth);
+        qputenv("PATH", m_oldPath);
+        if (m_oldTrace.isEmpty()) qunsetenv("MSI_GC_TRACE");
+        else qputenv("MSI_GC_TRACE", m_oldTrace);
+    }
+
+    void setStoredPassword(const QString &value) { writeFile(m_passwordFile, value + QLatin1Char('\n')); }
+    void setExpectedPassword(const QString &value) { writeFile(m_expectedFile, value + QLatin1Char('\n')); }
+
+    QString log() const {
+        QFile f(m_log);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString::fromUtf8(f.readAll());
+    }
+
+private:
+    static void writeFile(const QString &path, const QString &body) {
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(body.toUtf8());
+    }
+    static void setPermissions(const QString &path) {
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+
+    QScopedPointer<QTemporaryDir> m_dir;
+    QString m_log;
+    QString m_passwordFile;
+    QString m_expectedFile;
+    QByteArray m_oldAuth;
+    QByteArray m_oldPath;
+    QByteArray m_oldTrace;
 };
 
 } // namespace
@@ -423,6 +556,17 @@ private slots:
         QVERIFY(diag->isHidden());
     }
 
+    void testLedLogViewBoundsStoredLines() {
+        LedCliStub stub;
+        LedTab tab;
+        tab.setLogsVisible(true);
+        auto *view = tab.findChild<QPlainTextEdit *>();
+        QVERIFY(view != nullptr);
+        for (int i = 0; i < 300; ++i) view->appendPlainText(QString::number(i));
+        QVERIFY2(view->document()->blockCount() <= 200,
+                 qPrintable(QStringLiteral("blocks=%1").arg(view->document()->blockCount())));
+    }
+
     void testLedRefreshWorksWithLogsDisabled() {
         LedCliStub stub;
         LedTab tab;
@@ -497,6 +641,41 @@ private slots:
         msigcSetLedLast(oldRgb, oldMode);
     }
 
+    void testLedStatusSyncDoesNotLoopOnOwnWrites() {
+        const QString oldRgb = msigcLedLastRgb();
+        const int oldMode = msigcLedLastMode();
+        const bool oldRgbOn = msigcLedRgbOn();
+        const bool oldHddOn = msigcLedHddOn();
+        {
+            LedCliStub stub(true, QStringLiteral(
+                "bus=superio rgb_on=true mode=0 rgb=400000 hdd_on=false reg0=0xaa reg22=0x00"));
+            LedTab tab;
+            QTest::qWait(1000);
+            const int calls = stub.calls().count(QStringLiteral("led status"));
+            QVERIFY2(calls <= 3, qPrintable(QStringLiteral("status calls=%1").arg(calls)));
+        }
+        msigcSetLedLast(oldRgb, oldMode);
+        msigcSetLedRgbOn(oldRgbOn);
+        msigcSetLedHddOn(oldHddOn);
+    }
+
+    void testLedExternalConfigChangeReachesTabThroughWatcher() {
+        const QString oldRgb = msigcLedLastRgb();
+        const int oldMode = msigcLedLastMode();
+        msigcSetLedLast(QStringLiteral("#400000"), 0);
+        {
+            LedCliStub stub; // fallback status reads shared settings
+            LedTab tab;
+            QTest::qWait(100);
+            msigcSetLedLast(QStringLiteral("#00ff00"), 0);
+            QTest::qWait(300);
+            auto *hex = tab.findChild<QLabel *>(QStringLiteral("ledHex"));
+            QVERIFY(hex != nullptr);
+            QCOMPARE(hex->text(), QStringLiteral("#00ff00"));
+        }
+        msigcSetLedLast(oldRgb, oldMode);
+    }
+
     // --- SudoHelper Tests ---
     void testNormalizeLedRgb() {
         QCOMPARE(msigcNormalizeLedRgb(QStringLiteral("#112233")), QStringLiteral("#112233"));
@@ -536,6 +715,57 @@ private slots:
         msigcSetLedLast(origRgb, origMode);
         msigcSetLedRgbOn(origRgbOn);
         msigcSetLedHddOn(origHddOn);
+    }
+
+    void testUnchangedLedSettingsDoNotRewriteSharedConfig() {
+        const bool oldRgbOn = msigcLedRgbOn();
+        msigcSetLedRgbOn(true);
+        QFileSystemWatcher watcher;
+        watcher.addPath(msigcSharedLedConfigPath());
+        QSignalSpy spy(&watcher, &QFileSystemWatcher::fileChanged);
+        msigcSetLedRgbOn(true);
+        QTest::qWait(200);
+        QCOMPARE(spy.count(), 0);
+        msigcSetLedRgbOn(oldRgbOn);
+    }
+
+    void testCachedPasswordIsReadOncePerSession() {
+        DevAuthStub auth;
+        const QByteArray oldBin = qgetenv("MSI_GC_BIN");
+        qputenv("MSI_GC_BIN", "/bin/true");
+        msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("status")});
+        msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("status")});
+        if (oldBin.isEmpty()) qunsetenv("MSI_GC_BIN");
+        else qputenv("MSI_GC_BIN", oldBin);
+        QCOMPARE(auth.getCount(), 1);
+    }
+
+    void testStalePasswordRefreshesAfterCredentialChange() {
+        MutableAuthStub auth;
+        const QByteArray oldBin = qgetenv("MSI_GC_BIN");
+        qputenv("MSI_GC_BIN", "/bin/true");
+        const QStringList args{QStringLiteral("led"), QStringLiteral("status")};
+
+        const QString first = msigcRunSudoCli(args);
+        auth.setStoredPassword(QStringLiteral("pass2"));
+        auth.setExpectedPassword(QStringLiteral("pass2"));
+        const QString second = msigcRunSudoCli(args);
+
+        if (oldBin.isEmpty()) qunsetenv("MSI_GC_BIN");
+        else qputenv("MSI_GC_BIN", oldBin);
+
+        QVERIFY2(first.startsWith(QStringLiteral("ok")), qPrintable(first));
+        QVERIFY2(second.startsWith(QStringLiteral("ok")), qPrintable(second));
+        QVERIFY2(auth.log().contains(QStringLiteral("sudo:pass2:")), qPrintable(auth.log()));
+        QVERIFY2(!auth.log().contains(QStringLiteral("clear-called")), qPrintable(auth.log()));
+    }
+
+    void testEmptyCredentialIsNotCached() {
+        MutableAuthStub auth;
+        auth.setStoredPassword(QString());
+        QCOMPARE(msigcGetCachedPassword(), QString());
+        auth.setStoredPassword(QStringLiteral("pass3"));
+        QCOMPARE(msigcGetCachedPassword(), QStringLiteral("pass3"));
     }
 
     void testFanCurveSettingsRoundtrip() {
@@ -600,6 +830,17 @@ private slots:
 
         tab.setLogsVisible(false);
         QVERIFY(view->isHidden());
+    }
+
+    void testFanLogViewBoundsStoredLines() {
+        LedCliStub stub;
+        FanTab tab;
+        tab.setLogsVisible(true);
+        auto *view = tab.findChild<QPlainTextEdit *>();
+        QVERIFY(view != nullptr);
+        for (int i = 0; i < 300; ++i) view->appendPlainText(QString::number(i));
+        QVERIFY2(view->document()->blockCount() <= 200,
+                 qPrintable(QStringLiteral("blocks=%1").arg(view->document()->blockCount())));
     }
 
     void testFanActionsWorkWithLogsDisabled() {

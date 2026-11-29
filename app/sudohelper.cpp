@@ -15,6 +15,17 @@
 #include <pwd.h>
 #include <unistd.h>
 
+namespace {
+
+// Session cache for dev-auth credentials. Keyed by script path so switching
+// auth setup invalidates it without a manual reset.
+struct PasswordCache {
+    QString script;
+    QString password;
+} g_passwordCache;
+
+} // namespace
+
 void msigcLog(const char *what, const QString &detail) {
     static const QString tracePath = [] {
         if (const char *env = std::getenv("MSI_GC_TRACE"); env && env[0] != '\0') {
@@ -27,11 +38,23 @@ void msigcLog(const char *what, const QString &detail) {
     const QString line = QStringLiteral("[%1] %2 | %3")
                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss.zzz")),
                                   QString::fromLatin1(what), detail);
-    QDir().mkpath(QFileInfo(tracePath).absolutePath());
-    QFile f(tracePath);
-    if (f.open(QIODevice::Append | QIODevice::Text)) {
-        f.write(line.toUtf8());
-        f.write("\n");
+    if (tracePath != QStringLiteral("/dev/null")) {
+        static const QString traceDir = QFileInfo(tracePath).absolutePath();
+        static bool dirReady = false;
+        if (!dirReady) {
+            QDir().mkpath(traceDir);
+            dirReady = true;
+        }
+        QFile f(tracePath);
+        auto writeLine = [&] {
+            f.write(line.toUtf8());
+            f.write("\n");
+        };
+        if (f.open(QIODevice::Append | QIODevice::Text)) {
+            writeLine();
+        } else if (QDir().mkpath(traceDir) && f.open(QIODevice::Append | QIODevice::Text)) {
+            writeLine();
+        }
     }
     qWarning("msi-gc-sudo: %s: %s", QString::fromLatin1(what).toUtf8().constData(),
              detail.isEmpty() ? "(none)" : detail.toUtf8().constData());
@@ -86,10 +109,19 @@ int msigcLedLastMode(int fallback) {
 
 void msigcSetLedLast(const QString &rgb, int mode) {
     const QString norm = msigcNormalizeLedRgb(rgb);
+    if (norm.isEmpty() && (mode < 0 || mode > 2)) return;
     QSettings shared = msigcSharedLedSettings();
-    if (!norm.isEmpty()) shared.setValue(QStringLiteral("led/lastRgb"), norm);
-    if (mode >= 0 && mode <= 2) shared.setValue(QStringLiteral("led/lastMode"), mode);
-    shared.sync();
+    bool changed = false;
+    if (!norm.isEmpty() && shared.value(QStringLiteral("led/lastRgb")).toString() != norm) {
+        shared.setValue(QStringLiteral("led/lastRgb"), norm);
+        changed = true;
+    }
+    if (mode >= 0 && mode <= 2 &&
+        shared.value(QStringLiteral("led/lastMode"), -1).toInt() != mode) {
+        shared.setValue(QStringLiteral("led/lastMode"), mode);
+        changed = true;
+    }
+    if (changed) shared.sync();
 }
 
 QString msigcSharedLedConfigPath() {
@@ -103,6 +135,10 @@ bool msigcLedRgbOn(bool fallback) {
 
 void msigcSetLedRgbOn(bool on) {
     QSettings shared = msigcSharedLedSettings();
+    if (shared.contains(QStringLiteral("led/rgbOn")) &&
+        shared.value(QStringLiteral("led/rgbOn")).toBool() == on) {
+        return;
+    }
     shared.setValue(QStringLiteral("led/rgbOn"), on);
     shared.sync();
 }
@@ -114,6 +150,10 @@ bool msigcLedHddOn(bool fallback) {
 
 void msigcSetLedHddOn(bool on) {
     QSettings shared = msigcSharedLedSettings();
+    if (shared.contains(QStringLiteral("led/hddOn")) &&
+        shared.value(QStringLiteral("led/hddOn")).toBool() == on) {
+        return;
+    }
     shared.setValue(QStringLiteral("led/hddOn"), on);
     shared.sync();
 }
@@ -151,10 +191,14 @@ QString msigcFanLastPoints(const QString &fallback) {
 }
 
 void msigcSetFanLastPoints(const QString &points) {
+    if (!points.isEmpty() && !isValidFanPoints(points)) return;
     QSettings shared = msigcSharedLedSettings();
+    const QString current = shared.value(QStringLiteral("fan/lastPoints")).toString();
     if (points.isEmpty()) {
+        if (current.isEmpty()) return;
         shared.remove(QStringLiteral("fan/lastPoints"));
-    } else if (isValidFanPoints(points)) {
+    } else {
+        if (current == points) return;
         shared.setValue(QStringLiteral("fan/lastPoints"), points);
     }
     shared.sync();
@@ -249,11 +293,17 @@ QString msigcFindDevAuthScript() {
             return QString::fromLocal8Bit(env);
         }
     }
+    static QString cachedScript;
+    if (!cachedScript.isEmpty() && QFileInfo(cachedScript).isExecutable()) {
+        return cachedScript;
+    }
+
     QDir d(QCoreApplication::applicationDirPath());
     for (int i = 0; i < 5; ++i) {
         QString candidate = d.filePath(QStringLiteral("scripts/dev-auth.sh"));
         if (QFileInfo(candidate).isExecutable()) {
-            return QFileInfo(candidate).canonicalFilePath();
+            cachedScript = QFileInfo(candidate).canonicalFilePath();
+            return cachedScript;
         }
         if (!d.cdUp()) break;
     }
@@ -261,23 +311,35 @@ QString msigcFindDevAuthScript() {
     for (int i = 0; i < 5; ++i) {
         QString candidate = cwd.filePath(QStringLiteral("scripts/dev-auth.sh"));
         if (QFileInfo(candidate).isExecutable()) {
-            return QFileInfo(candidate).canonicalFilePath();
+            cachedScript = QFileInfo(candidate).canonicalFilePath();
+            return cachedScript;
         }
         if (!cwd.cdUp()) break;
     }
+    cachedScript = QString();
     return QString();
 }
 
 QString msigcGetCachedPassword() {
     const QString script = msigcFindDevAuthScript();
     if (script.isEmpty()) return QString();
+    if (g_passwordCache.script == script) return g_passwordCache.password;
 
     QProcess p;
     p.start(script, {QStringLiteral("--get")});
+    QString password;
     if (p.waitForFinished(3000) && p.exitCode() == 0) {
-        return QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
+        password = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
     }
-    return QString();
+    // An empty result is a failed or not-yet-set-up lookup. Do not cache it:
+    // an external --setup must be picked up immediately.
+    if (password.isEmpty()) g_passwordCache = {};
+    else g_passwordCache = {script, password};
+    return password;
+}
+
+void msigcClearPasswordCache() {
+    g_passwordCache = {};
 }
 
 bool msigcPromptAndCachePassword(QWidget *parent) {
@@ -315,6 +377,7 @@ bool msigcPromptAndCachePassword(QWidget *parent) {
     QProcess setupProc;
     setupProc.start(script, {QStringLiteral("--setup"), pass});
     if (setupProc.waitForFinished(10000) && setupProc.exitCode() == 0) {
+        g_passwordCache = {script, pass};
         msigcLog("dev-auth", "credentials successfully validated and cached");
         return true;
     }
@@ -331,7 +394,6 @@ bool msigcHasPolkit() {
 
 QString msigcRunSudoCli(const QStringList &args, QWidget *parent) {
     const QString targetBin = msigcSudoCliPath();
-
     QString cachedPass = msigcGetCachedPassword();
 
     const bool isPackagedPolkit = msigcHasPolkit() && (std::getenv("MSI_GC_BIN") == nullptr);
@@ -341,75 +403,109 @@ QString msigcRunSudoCli(const QStringList &args, QWidget *parent) {
         }
     }
 
-    QProcess p;
     QString program;
     QStringList fullArgs;
-    bool writeStdin = false;
+    QString stdinData;
+    auto buildInvocation = [&](const QString &pass) {
+        fullArgs.clear();
+        stdinData.clear();
+        if (!pass.isEmpty()) {
+            program = QStringLiteral("sudo");
+            fullArgs << QStringLiteral("-S") << QStringLiteral("-p") << QStringLiteral("")
+                     << targetBin << args;
+            stdinData = pass + QLatin1Char('\n');
+        } else if (isPackagedPolkit) {
+            program = QStringLiteral("pkexec");
+            fullArgs << QStringLiteral("/usr/bin/msi-gc") << args;
+        } else {
+            program = QStringLiteral("sudo");
+            fullArgs << QStringLiteral("-n") << targetBin << args;
+        }
+    };
 
-    if (!cachedPass.isEmpty()) {
-        program = QStringLiteral("sudo");
-        fullArgs << QStringLiteral("-S") << QStringLiteral("-p") << QStringLiteral("")
-                 << targetBin << args;
-        writeStdin = true;
-    } else if (isPackagedPolkit) {
-        program = QStringLiteral("pkexec");
-        fullArgs << QStringLiteral("/usr/bin/msi-gc") << args;
-    } else {
-        program = QStringLiteral("sudo");
-        fullArgs << QStringLiteral("-n") << targetBin << args;
-    }
+    struct Attempt {
+        bool timedOut = false;
+        int exitCode = 0;
+        QString out;
+        QString err;
+    };
+    auto runAttempt = [](const QString &prog, const QStringList &argv, const QString &stdinText) {
+        Attempt result;
+        QProcess p;
+        p.start(prog, argv);
+        if (!stdinText.isEmpty()) {
+            p.write(stdinText.toUtf8());
+            p.waitForBytesWritten(1000);
+            p.closeWriteChannel();
+        }
+        if (!p.waitForFinished(15000)) {
+            result.timedOut = true;
+            return result;
+        }
+        result.exitCode = p.exitCode();
+        result.out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
+        result.err = QString::fromLocal8Bit(p.readAllStandardError()).trimmed();
+        return result;
+    };
+    auto isAuthError = [](const QString &err) {
+        return err.contains(QStringLiteral("incorrect password"))
+            || err.contains(QStringLiteral("authentication failure"))
+            || err.contains(QStringLiteral("Sorry, try again"));
+    };
 
-    msigcLog("run", QStringLiteral("%1 %2").arg(program, fullArgs.join(u' ')));
-    p.start(program, fullArgs);
+    buildInvocation(cachedPass);
+    Attempt attempt = runAttempt(program, fullArgs, stdinData);
 
-    if (writeStdin) {
-        p.write((cachedPass + QStringLiteral("\n")).toUtf8());
-        p.waitForBytesWritten(1000);
-        p.closeWriteChannel();
-    }
-
-    if (!p.waitForFinished(15000)) {
+    if (attempt.timedOut) {
         msigcLog("run", QStringLiteral("%1 timed out").arg(program));
         return QStringLiteral("error: backend timed out");
     }
+    msigcLog(QStringLiteral("run exit=%1").arg(attempt.exitCode).toLocal8Bit().constData(),
+             attempt.out.isEmpty()
+                 ? QStringLiteral("(empty stdout) | %1").arg(attempt.err.isEmpty()
+                       ? QStringLiteral("(empty stderr)") : attempt.err)
+                 : attempt.out);
 
-    const int exitCode = p.exitCode();
-    const QString out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
-    const QString err = QString::fromLocal8Bit(p.readAllStandardError()).trimmed();
+    // A cached password can go stale after an external --setup. Refresh once
+    // from the store instead of deleting the freshly stored credential.
+    if (!stdinData.isEmpty() && isAuthError(attempt.err)) {
+        msigcClearPasswordCache();
+        const QString fresh = msigcGetCachedPassword();
+        if (!fresh.isEmpty() && fresh != cachedPass) {
+            cachedPass = fresh;
+            buildInvocation(fresh);
+            attempt = runAttempt(program, fullArgs, stdinData);
+            if (attempt.timedOut) {
+                msigcLog("run", QStringLiteral("%1 timed out").arg(program));
+                return QStringLiteral("error: backend timed out");
+            }
+            msigcLog("run", QStringLiteral("retried with refreshed credential"));
+        } else {
+            return QStringLiteral("error: cached sudo password was rejected; run ./run.sh --auth-setup to re-cache");
+        }
+    }
 
-    msigcLog(QStringLiteral("run exit=%1").arg(exitCode).toLocal8Bit().constData(),
-             out.isEmpty() ? QStringLiteral("(empty stdout) | %1").arg(err.isEmpty() ? QStringLiteral("(empty stderr)") : err)
-                           : out);
-
-    if (exitCode != 0) {
-        if (program == QStringLiteral("pkexec") && (exitCode == 126 || exitCode == 127)) {
+    if (attempt.exitCode != 0) {
+        if (program == QStringLiteral("pkexec") && (attempt.exitCode == 126 || attempt.exitCode == 127)) {
             msigcLog("run", "pkexec authorization cancelled or denied");
             return QStringLiteral("error: Polkit authorization cancelled or denied");
         }
-
-        if (program == QStringLiteral("sudo") && err.contains(QStringLiteral("a password is required"))) {
+        if (program == QStringLiteral("sudo") && attempt.err.contains(QStringLiteral("a password is required"))) {
             msigcLog("run", "sudo -n failed: password required or no sudoers/polkit rule");
             return QStringLiteral("error: authorization required (run ./run.sh --auth-setup to cache credential)");
         }
-
-        if (writeStdin && (err.contains(QStringLiteral("incorrect password")) || err.contains(QStringLiteral("authentication failure")))) {
-            msigcLog("run", "cached password invalid, clearing cache");
-            const QString script = msigcFindDevAuthScript();
-            if (!script.isEmpty()) {
-                QProcess::execute(script, {QStringLiteral("--clear")});
-            }
+        if (!stdinData.isEmpty() && isAuthError(attempt.err)) {
             return QStringLiteral("error: cached sudo password was rejected; run ./run.sh --auth-setup to re-cache");
         }
-
-        if (out.isEmpty()) {
-            return err.isEmpty() ? QStringLiteral("error: %1 exited with code %2").arg(program).arg(exitCode)
-                                 : QStringLiteral("error: ") + err;
+        if (attempt.out.isEmpty()) {
+            return attempt.err.isEmpty()
+                ? QStringLiteral("error: %1 exited with code %2").arg(program).arg(attempt.exitCode)
+                : QStringLiteral("error: ") + attempt.err;
         }
     }
 
-    if (out.isEmpty() && !err.isEmpty()) {
-        return QStringLiteral("error: ") + err;
+    if (attempt.out.isEmpty() && !attempt.err.isEmpty()) {
+        return QStringLiteral("error: ") + attempt.err;
     }
-
-    return out;
+    return attempt.out;
 }

@@ -46,6 +46,7 @@ QString msigcPolicyCliPath();
 QString msigcSudoCliPath();
 QString msigcFindDevAuthScript();
 QString msigcGetCachedPassword();
+void msigcClearPasswordCache();
 bool msigcPromptAndCachePassword(QWidget *parent = nullptr);
 bool msigcHasPolkit();
 QString msigcRunSudoCli(const QStringList &args, QWidget *parent = nullptr);

@@ -185,6 +185,7 @@ void FanTab::onApplyFinished(int exitCode, QProcess::ExitStatus exitStatus) {
         m_hwStatus->setText(tr("✓ Hardware curve applied (7 points written to NCT6685D Bank 11)"));
     } else if (isAuthorizationError(out) || isAuthorizationError(err) ||
                (out.isEmpty() && !err.isEmpty()) || (out.startsWith(QStringLiteral("error:")))) {
+        msigcClearPasswordCache();
         m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #ff5555; padding: 4px 8px; background-color: #2a1515; border: 1px solid #552222; border-radius: 4px;"));
         m_hwStatus->setText(tr("✗ Error: hardware control authorization required"));
     } else {
@@ -274,6 +275,7 @@ void FanTab::onFanFinished(int exitCode, QProcess::ExitStatus exitStatus) {
     const QString out = QString::fromLocal8Bit(m_fanProcess->readAllStandardOutput()).trimmed();
     const QString err = QString::fromLocal8Bit(m_fanProcess->readAllStandardError()).trimmed();
     if (isAuthorizationError(out) || isAuthorizationError(err)) {
+        msigcClearPasswordCache();
         m_fanAuthBlocked = true;
         m_fanLabel->setText(tr("Fan: N/A (authorization required)"));
         return;
@@ -305,6 +307,7 @@ void FanTab::ensureLogView() {
     if (m_view) return;
     m_view = new QPlainTextEdit(this);
     m_view->setReadOnly(true);
+    m_view->setMaximumBlockCount(200);
     m_view->setMaximumHeight(120);
     m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     qobject_cast<QVBoxLayout *>(layout())->addWidget(m_view);

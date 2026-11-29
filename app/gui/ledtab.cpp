@@ -208,6 +208,8 @@ LedTab::LedTab(QWidget *parent) : QWidget(parent) {
     m_stateWatcher.addPath(fi.absolutePath());
 
     auto rewatchAndSync = [this, confPath](const QString &) {
+        // Shared-settings setters skip writes when values are unchanged, so
+        // this sync cannot re-trigger the watcher through its own writes.
         if (!m_stateWatcher.files().contains(confPath) && QFile::exists(confPath)) {
             m_stateWatcher.addPath(confPath);
         }
@@ -276,6 +278,7 @@ void LedTab::ensureDiagnostics() {
     diagLayout->addLayout(actions);
     m_view = new QPlainTextEdit(m_diagnostics);
     m_view->setReadOnly(true);
+    m_view->setMaximumBlockCount(200);
     m_view->setMaximumHeight(120);
     m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     diagLayout->addWidget(m_view);
