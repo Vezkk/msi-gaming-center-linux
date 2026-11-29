@@ -11,6 +11,7 @@ HEADERS += \
     ../fancurvewidget.h \
     ../fantab.h \
     ../ledtab.h \
+    ../settingstab.h \
     ../../sudohelper.h
 
 SOURCES += \
@@ -19,4 +20,5 @@ SOURCES += \
     ../fancurvewidget.cpp \
     ../fantab.cpp \
     ../ledtab.cpp \
+    ../settingstab.cpp \
     ../../sudohelper.cpp

@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QtGlobal>
 
@@ -114,6 +115,48 @@ bool msigcLedHddOn(bool fallback) {
 void msigcSetLedHddOn(bool on) {
     QSettings shared = msigcSharedLedSettings();
     shared.setValue(QStringLiteral("led/hddOn"), on);
+    shared.sync();
+}
+
+namespace {
+
+/// Same rules as the CLI's `fan::validate_curve` plus the point-text bounds
+/// used by `fan::parse_custom_points`. Rejects anything that could be written
+/// to hardware from a hand-edited settings file.
+bool isValidFanPoints(const QString &points) {
+    const QStringList tokens = points.split(QRegularExpression(QStringLiteral("[,;\\s]+")),
+                                            Qt::SkipEmptyParts);
+    if (tokens.size() < 2) return false;
+    int previousTemp = -1;
+    for (const QString &token : tokens) {
+        const int sep = token.indexOf(QLatin1Char(':'));
+        if (sep <= 0) return false;
+        bool tempOk = false;
+        bool dutyOk = false;
+        const int temp = token.left(sep).toInt(&tempOk);
+        const int duty = token.mid(sep + 1).toInt(&dutyOk);
+        if (!tempOk || !dutyOk || temp < 0 || temp > 120 || duty < 0 || duty > 100) return false;
+        if (temp <= previousTemp) return false;
+        previousTemp = temp;
+    }
+    return true;
+}
+
+} // namespace
+
+QString msigcFanLastPoints(const QString &fallback) {
+    const QString stored = msigcSharedLedSettings()
+                               .value(QStringLiteral("fan/lastPoints"), QString()).toString();
+    return isValidFanPoints(stored) ? stored : fallback;
+}
+
+void msigcSetFanLastPoints(const QString &points) {
+    QSettings shared = msigcSharedLedSettings();
+    if (points.isEmpty()) {
+        shared.remove(QStringLiteral("fan/lastPoints"));
+    } else if (isValidFanPoints(points)) {
+        shared.setValue(QStringLiteral("fan/lastPoints"), points);
+    }
     shared.sync();
 }
 

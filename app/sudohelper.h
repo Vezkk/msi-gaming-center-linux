@@ -36,6 +36,9 @@ void msigcSetLedRgbOn(bool on);
 bool msigcLedHddOn(bool fallback = true);
 void msigcSetLedHddOn(bool on);
 
+QString msigcFanLastPoints(const QString &fallback = QString());
+void msigcSetFanLastPoints(const QString &points);
+
 QString msigcRunCli(const QStringList &args);
 MsigcLedStatus msigcQueryLedStatus(const QString &bus = QStringLiteral("superio"));
 

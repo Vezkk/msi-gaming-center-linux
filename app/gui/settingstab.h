@@ -25,6 +25,7 @@ private:
     QCheckBox *m_ledOffOnExit = nullptr;
     QCheckBox *m_restoreFans = nullptr;
     QCheckBox *m_applyOnStart = nullptr;
+    QCheckBox *m_applyFanOnStart = nullptr;
 };
 
 #endif // MSIGC_SETTINGSTAB_H

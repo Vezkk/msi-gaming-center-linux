@@ -59,9 +59,19 @@ SettingsTab::SettingsTab(QWidget *parent) : QWidget(parent) {
             [](bool v) { setSetting(QStringLiteral("exit/restoreFans"), v); });
     connect(m_applyOnStart, &QCheckBox::toggled, this,
             [](bool v) { setSetting(QStringLiteral("start/applyLed"), v); });
+
+    m_applyFanOnStart = new QCheckBox(
+        tr("Re-apply last fan curve at launch"), lifeGroup);
+    m_applyFanOnStart->setObjectName(QStringLiteral("applyFanOnStart"));
+    m_applyFanOnStart->setToolTip(tr(
+        "Replays the stored curve with `msi-gc fan apply --allow-writes` when the GUI starts"));
+    m_applyFanOnStart->setChecked(s.value(QStringLiteral("start/applyFan"), true).toBool());
+    connect(m_applyFanOnStart, &QCheckBox::toggled, this,
+            [](bool v) { setSetting(QStringLiteral("start/applyFan"), v); });
     life->addWidget(m_ledOffOnExit);
     life->addWidget(m_restoreFans);
     life->addWidget(m_applyOnStart);
+    life->addWidget(m_applyFanOnStart);
     layout->addWidget(lifeGroup);
 
     auto *infoGroup = new QGroupBox(tr("Machine & safety (read-only)"), this);

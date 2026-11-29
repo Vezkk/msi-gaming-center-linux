@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QCheckBox>
+#include <QCoreApplication>
 #include <QFile>
 #include <QGroupBox>
 #include <QMessageBox>
@@ -14,6 +16,7 @@
 #include "../fancurvewidget.h"
 #include "../fantab.h"
 #include "../ledtab.h"
+#include "../settingstab.h"
 #include "../toggleswitch.h"
 #include "../../sudohelper.h"
 
@@ -24,23 +27,24 @@ namespace {
 // parseable bus line, so LedTab uses the shared-settings fallback.
 class LedCliStub {
 public:
-    LedCliStub() {
+    explicit LedCliStub(bool ok = true) {
         m_dir.reset(new QTemporaryDir);
         m_log = m_dir->filePath(QStringLiteral("calls.log"));
+
+        const QString result = ok ? QStringLiteral("echo 'superio led set ok'\nexit 0\n")
+                                  : QStringLiteral("echo 'simulated apply failure' >&2\nexit 1\n");
 
         const QString cli = m_dir->filePath(QStringLiteral("msi-gc"));
         writeScript(cli, QStringLiteral(
             "#!/bin/sh\n"
             "echo \"$*\" >> '%1'\n"
-            "echo 'superio led set ok'\n"
-            "exit 0\n").arg(m_log));
+            "%2").arg(m_log, result));
 
         const QString sudo = m_dir->filePath(QStringLiteral("sudo"));
         writeScript(sudo, QStringLiteral(
             "#!/bin/sh\n"
             "echo \"sudo $*\" >> '%1'\n"
-            "echo 'superio led set ok'\n"
-            "exit 0\n").arg(m_log));
+            "%2").arg(m_log, result));
 
         m_oldBin = qgetenv("MSI_GC_BIN");
         m_oldAuth = qgetenv("MSI_GC_DEV_AUTH");
@@ -85,6 +89,18 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase() {
+        m_oldConfigHome = qgetenv("XDG_CONFIG_HOME");
+        m_configDir.reset(new QTemporaryDir);
+        QVERIFY(m_configDir->isValid());
+        qputenv("XDG_CONFIG_HOME", m_configDir->path().toUtf8());
+    }
+
+    void cleanupTestCase() {
+        if (m_oldConfigHome.isEmpty()) qunsetenv("XDG_CONFIG_HOME");
+        else qputenv("XDG_CONFIG_HOME", m_oldConfigHome);
+    }
+
     // --- ToggleSwitch Tests ---
     void testToggleSwitchDefaults() {
         ToggleSwitch sw;
@@ -509,6 +525,97 @@ private slots:
         msigcSetLedRgbOn(origRgbOn);
         msigcSetLedHddOn(origHddOn);
     }
+
+    void testFanCurveSettingsRoundtrip() {
+        const QString orig = msigcFanLastPoints();
+        const QString curve = QStringLiteral("0:10,45:30,70:55,95:90");
+        msigcSetFanLastPoints(curve);
+        QCOMPARE(msigcFanLastPoints(), curve);
+
+        msigcSetFanLastPoints(QStringLiteral("50:20,40:30")); // not ascending
+        QCOMPARE(msigcFanLastPoints(), curve);
+        msigcSetFanLastPoints(QStringLiteral("0:101,50:50")); // duty out of range
+        QCOMPARE(msigcFanLastPoints(), curve);
+        msigcSetFanLastPoints(QStringLiteral("0:10")); // single point
+        QCOMPARE(msigcFanLastPoints(), curve);
+
+        QSettings shared = msigcSharedLedSettings();
+        shared.setValue(QStringLiteral("fan/lastPoints"), QStringLiteral("garbage"));
+        shared.sync();
+        QCOMPARE(msigcFanLastPoints(QStringLiteral("fallback")), QStringLiteral("fallback"));
+
+        msigcSetFanLastPoints(orig); // empty string removes the key
+    }
+
+    void testFanTabRestoresSavedCurveWithoutApply() {
+        const QString orig = msigcFanLastPoints();
+        msigcSetFanLastPoints(QStringLiteral("0:10,50:50,95:90"));
+        {
+            LedCliStub stub;
+            FanTab tab;
+            QCOMPARE(tab.curveWidget()->toPointsString(), QStringLiteral("0:10,50:50,95:90"));
+            QTest::qWait(350); // restore must not arm the 200 ms auto-apply
+            QVERIFY(!stub.calls().contains(QStringLiteral("fan apply")));
+        }
+        msigcSetFanLastPoints(orig);
+    }
+
+    void testFanTabSavesCurveWhenApplyFails() {
+        const QString orig = msigcFanLastPoints();
+        msigcSetFanLastPoints(QString());
+        {
+            LedCliStub stub(false); // CLI exits 1, so the apply fails
+            FanTab tab;
+            tab.curveWidget()->setPresetSilent();
+            QTest::qWait(350); // save is coalesced with the debounced apply
+            QCOMPARE(msigcFanLastPoints(),
+                     QStringLiteral("0:0,40:0,55:15,65:25,75:45,85:65,95:100"));
+            QVERIFY(stub.calls().contains(QStringLiteral("fan apply")));
+        }
+        msigcSetFanLastPoints(orig);
+    }
+
+    void testFanTabFlushPersistsBeforeDebounce() {
+        const QString orig = msigcFanLastPoints();
+        msigcSetFanLastPoints(QString());
+        {
+            LedCliStub stub;
+            FanTab tab;
+            // Quit with no edit must not invent a curve.
+            QVERIFY(QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                              "aboutToQuit", Qt::DirectConnection));
+            QVERIFY(msigcFanLastPoints().isEmpty());
+
+            tab.curveWidget()->setPresetFullSpeed();
+            QVERIFY(QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                              "aboutToQuit", Qt::DirectConnection));
+            QCOMPARE(msigcFanLastPoints(),
+                     QStringLiteral("0:100,20:100,40:100,60:100,75:100,85:100,95:100"));
+        }
+        msigcSetFanLastPoints(orig);
+    }
+
+    void testFanReplaySettingDefaultAndToggle() {
+        QSettings s;
+        const QVariant orig = s.value(QStringLiteral("start/applyFan"));
+        s.remove(QStringLiteral("start/applyFan"));
+        {
+            SettingsTab tab;
+            auto *cb = tab.findChild<QCheckBox *>(QStringLiteral("applyFanOnStart"));
+            QVERIFY(cb != nullptr);
+            QVERIFY(cb->isChecked()); // default on
+            cb->setChecked(false);
+            QVERIFY(!s.value(QStringLiteral("start/applyFan"), true).toBool());
+            cb->setChecked(true);
+            QVERIFY(s.value(QStringLiteral("start/applyFan"), false).toBool());
+        }
+        if (orig.isValid()) s.setValue(QStringLiteral("start/applyFan"), orig);
+        else s.remove(QStringLiteral("start/applyFan"));
+    }
+
+private:
+    QScopedPointer<QTemporaryDir> m_configDir;
+    QByteArray m_oldConfigHome;
 };
 
 QTEST_MAIN(TestGui)

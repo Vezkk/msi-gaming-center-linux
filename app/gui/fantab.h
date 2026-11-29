@@ -40,6 +40,8 @@ public slots:
     void tach();
     void preview();
     void setLogsVisible(bool on);
+    /// Write the current curve to settings immediately (also done on quit).
+    void persistCurve();
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -65,6 +67,7 @@ private:
     QProcess *m_applyProcess = nullptr;
     bool m_fanAuthBlocked = false;
     bool m_applyPending = false;
+    bool m_curveDirty = false;
 
     QPlainTextEdit *m_view = nullptr;
     QPushButton *m_refreshBtn = nullptr;

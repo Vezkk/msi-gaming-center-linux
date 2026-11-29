@@ -59,6 +59,16 @@ int main(int argc, char **argv) {
         }
     }
 
+    // Replay the last fan curve unless the user turned it off in Settings.
+    if (store.value(QStringLiteral("start/applyFan"), true).toBool()) {
+        const QString fanPoints = msigcFanLastPoints();
+        if (!fanPoints.isEmpty()) {
+            msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("apply"),
+                             QStringLiteral("--custom-points=") + fanPoints,
+                             QStringLiteral("--allow-writes")});
+        }
+    }
+
     // Exit automation (each opt-in via Settings).
     QObject::connect(&app, &QApplication::aboutToQuit, [] {
         QSettings s;

@@ -3,6 +3,7 @@
 #include "../sudohelper.h"
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -48,6 +49,9 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
 
     // --- Row 2: Interactive Curve Widget ---
     m_curve = new FanCurveWidget(this);
+    // Restore before curveChanged is connected: showing the saved curve must
+    // not arm the debounced hardware write.
+    m_curve->fromPointsString(msigcFanLastPoints());
     layout->addWidget(m_curve, 1);
 
     // --- Row 3: Live Telemetry ---
@@ -103,6 +107,9 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     m_applyTimer->setSingleShot(true);
     connect(m_curve, &FanCurveWidget::curveChanged, this, &FanTab::onCurveChanged);
     connect(m_applyTimer, &QTimer::timeout, this, &FanTab::autoApply);
+    // Flush immediately on quit so an edit inside the debounce window is not lost.
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
+            this, &FanTab::persistCurve);
     m_applyProcess = new QProcess(this);
     connect(m_applyProcess, &QProcess::finished, this, &FanTab::onApplyFinished);
 
@@ -121,6 +128,7 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
 }
 
 void FanTab::onCurveChanged() {
+    m_curveDirty = true;
     m_applyTimer->start(autoApplyDelayMs);
 }
 
@@ -143,7 +151,17 @@ bool FanTab::isAuthorizationError(const QString &output) {
            output.contains(QStringLiteral("polkit"), Qt::CaseInsensitive);
 }
 
+void FanTab::persistCurve() {
+    if (!m_curveDirty) return;
+    msigcSetFanLastPoints(m_curve->toPointsString());
+    m_curveDirty = false;
+}
+
 void FanTab::autoApply() {
+    // One settings write per settled edit, not one per mouse-move signal.
+    // Done before the hardware call so a refused or failed apply still keeps
+    // the user's choice.
+    persistCurve();
     if (m_applyProcess->state() != QProcess::NotRunning) {
         m_applyPending = true;
         return;

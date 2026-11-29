@@ -129,6 +129,12 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
     restore` on quit (uses the snapshot a previous root Fan Apply wrote).
   - *Re-apply last LED color/effect at launch* → replays the last verified
     Super-IO Apply at GUI start.
+  - *Re-apply last fan curve at launch* (on by default) → replays the saved
+    curve with `msi-gc fan apply --allow-writes` at GUI start. Curve points are
+    stored in `~/.config/msi-gc-linux/msi-gc.conf` under `fan/lastPoints`; the
+    Fans tab restores the same curve before wiring its auto-apply signal.
+    If *Restore BIOS fan curves when the app closes* is also on, the close
+    action restores BIOS curves and the saved curve is reapplied at next launch.
   - Read-only block: backend CLI path, write-gate rule, Polkit rule, fan
     snapshot path. State lives in `~/.config/msi-gc-linux/…​.ini`.
 
