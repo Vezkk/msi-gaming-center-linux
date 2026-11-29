@@ -82,8 +82,9 @@ jobs:
         run: |
           set -euo pipefail
           WORK="$GITHUB_WORKSPACE/release-work"
+          sed "s/0\.1\.0/$VERSION/g" "$GITHUB_WORKSPACE/app/packaging/PKGBUILD" > "$WORK/PKGBUILD"
           SHA256="$(sha256sum "$WORK/msi-gc-$VERSION-x86_64.tar.gz" | awk '{print $1}')"
-          sed "s/__RELEASE_SHA256__/$SHA256/" "$GITHUB_WORKSPACE/app/packaging/PKGBUILD" > "$WORK/PKGBUILD"
+          sed -i "s/__RELEASE_SHA256__/$SHA256/" "$WORK/PKGBUILD"
           cp "$GITHUB_WORKSPACE/app/packaging/msi-gc.install" "$WORK/msi-gc.install"
           useradd -m -U builder
           chown -R builder:builder "$WORK"
@@ -120,12 +121,22 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cargo rustc qt6-base-dev qt6-base-dev-tools debhelper fakeroot dpkg-dev
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cargo rustc curl ca-certificates qt6-base-dev qt6-base-dev-tools debhelper fakeroot dpkg-dev
+
+      - name: Install current Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          . "$HOME/.cargo/env"
+          cargo --version
+          rustc --version
 
       - name: Build CLI and GUI
         shell: bash
         run: |
           set -euo pipefail
+          . "$HOME/.cargo/env"
           cd "$GITHUB_WORKSPACE/app"
           cargo build --release --locked
           rm -rf "$GITHUB_WORKSPACE/app/gui/build"
@@ -144,6 +155,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/." "$SRC/"
           rm -rf "$SRC/.git"
           cp -a "$GITHUB_WORKSPACE/app/packaging/debian" "$SRC/debian"
+          sed -i "1s/0\.1\.0/$VERSION/" "$SRC/debian/changelog"
           cd "$SRC"
           dpkg-buildpackage -b -us -uc
 
@@ -152,7 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/msi-gc_*.deb
-          msi-gc --help
+          msi-gc model
           msi-gc fan-curves
           msi-gc profiles
           msi-gc games
@@ -219,7 +231,7 @@ jobs:
           RPMTOP=/tmp/msi-gc-rpmbuild
           mkdir -p "$RPMTOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
           cp "$WORK/msi-gc-$VERSION-x86_64.tar.gz" "$RPMTOP/SOURCES/"
-          cp "$GITHUB_WORKSPACE/app/packaging/rpm/msi-gc.spec" "$RPMTOP/SPECS/"
+          sed "s/0\.1\.0/$VERSION/g" "$GITHUB_WORKSPACE/app/packaging/rpm/msi-gc.spec" > "$RPMTOP/SPECS/msi-gc.spec"
           rpmbuild -bb --define "_topdir $RPMTOP" "$RPMTOP/SPECS/msi-gc.spec"
 
       - name: Install and smoke test RPM package
@@ -227,7 +239,7 @@ jobs:
         run: |
           set -euo pipefail
           dnf install -y /tmp/msi-gc-rpmbuild/RPMS/x86_64/msi-gc-*.rpm
-          msi-gc --help
+          msi-gc model
           msi-gc fan-curves
           msi-gc profiles
           msi-gc games
