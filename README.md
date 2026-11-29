@@ -79,7 +79,7 @@ Packaging and system authorization are described in
 
 ## Documentation
 
-- `ARCHITECTURE.md` — reverse-engineering findings and hardware protocols
+- Reverse-engineering notes are archived outside this repository
 - `app/docs/HARDWARE_RUNBOOK.md` — validation steps on real hardware
 - `app/docs/BIOS_NOTES.md` — firmware interactions and deliberate omissions
 

@@ -69,6 +69,5 @@ package() {
   chmod 0644 "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
 
   # --- Docs ---
-  install -Dm 0644 ../ARCHITECTURE.md -t "$pkgdir/usr/share/doc/msi-gc"
   install -Dm 0644 docs/HARDWARE_RUNBOOK.md -t "$pkgdir/usr/share/doc/msi-gc"
 }

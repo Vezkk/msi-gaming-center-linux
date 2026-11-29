@@ -9,20 +9,25 @@ cd "$ROOT"
 failures=0
 fail() { printf 'FAIL: %s\n' "$*" >&2; failures=$((failures + 1)); }
 
-# Stripped reverse-engineering dumps and stale WINE launcher must not exist.
+# Reverse-engineering archive and stale WINE launcher must not exist here.
 for path in \
+  ARCHITECTURE.md RE_STATUS.md re-tools \
   mcp_deep_results.json mcp_re_results.json \
   msiled_caller.json msiled_disasm.json msiled_enum.json \
   msiled_hid.json msiled_results.json msiled_template.json \
-  re-tools/ledbar_il.txt re-tools/mesioctrl_il.txt \
-  'Gaming Center.desktop'
+  'Gaming Center.desktop' \
+  'gaming-center-0.0.2.78' 'gaming-center-0.0.2.78.zip' \
+  gaming_center_extracted 'Gaming Center.lnk' \
+  GhidraHeadless GhidraHeadlessLED GhidraMCP GhidraOpenChamber GhidraProject \
+  iss_extract ISx mysticlight-extracted \
+  MysticLight_2.0.0.53.exe MysticLight_2.0.0.53.zip
 do
-  [ ! -e "$path" ] || fail "stripped artifact present: $path"
+  [ ! -e "$path" ] || fail "RE archive artifact present in project: $path"
 done
 
-# Public docs must not cite the removed raw evidence.
-if git grep -I -n -E 'mcp_(deep|re)_results\.json|msiled_[a-z_]+\.json|_il\.txt' -- ARCHITECTURE.md RE_STATUS.md >/dev/null 2>&1; then
-  fail 'docs still cite removed raw evidence'
+# Public app docs must not cite the removed raw evidence.
+if git grep -I -n -E 'mcp_(deep|re)_results\.json|msiled_[a-z_]+\.json|_il\.txt' -- app/docs >/dev/null 2>&1; then
+  fail 'app docs still cite removed raw evidence'
 fi
 
 # No personal paths, maintainer identity, or old repo URL in tracked files.
@@ -69,7 +74,7 @@ fi
 if sed -n '1,9p' NOTICE | grep -Fq 'Mystic Light'; then
   fail 'NOTICE claims an unsupported reverse-engineering source'
 fi
-if grep -Fq 'smartfan-ci' ARCHITECTURE.md app/gui/settingstab.cpp; then
+if git grep -Fq 'smartfan-ci' -- app; then
   fail 'stale fan backup filename still referenced'
 fi
 

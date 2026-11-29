@@ -1,5 +1,5 @@
 //! MSI LED bar HID protocol, recovered by reverse engineering
-//! (`ARCHITECTURE.md` sections 12 and 15).
+//! (archived RE notes).
 //!
 //! - MCU path (`msileddll.dll`): USB HID `VID 0x2C42 / PID 0x1205`.
 //! - Super-IO path (`mesioctrl.exe`): `VID 0x0BB4 / PID 0x2C87` and

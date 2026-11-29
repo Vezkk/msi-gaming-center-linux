@@ -1,5 +1,5 @@
 //! Fan service for NCT6685D-class boards
-//! (from RE: `ARCHITECTURE.md` section 13).
+//! (from archived RE notes).
 //!
 //! Vendor side (`OCFanKnobLibrary`): curves live in `fanconfig.xml` per model
 //! (e.g. B908 → `NCT6685D`), applied via `SetDefinedFanCurve` /

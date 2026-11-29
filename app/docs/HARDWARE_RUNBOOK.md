@@ -33,7 +33,7 @@ sudo ./target/debug/msi-gc led probe
 ```
 
 - Expect the enable / output-on / mode / color `W(0xA00/A01/A02)` lines
-  from `ARCHITECTURE.md` §17 (color regs `0x02,0x03,0x04`). Start dim red
+  from archived reverse-engineering notes (color regs `0x02,0x03,0x04`). Start dim red
   (`400000`), not full white — first write should be visually obvious but
   gentle.
 

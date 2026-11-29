@@ -2,7 +2,7 @@
 name = "msi-gc-superio"
 version = "0.1.0"
 edition = "2021"
-description = "Nuvoton Super-IO LED access via /dev/port (from RE: ARCHITECTURE.md section 17). Writes gated by msi-gc-core WriteGate."
+description = "Nuvoton Super-IO LED access via /dev/port (from archived RE notes). Writes gated by msi-gc-core WriteGate."
 
 [lib]
 name = "msi_gc_superio"

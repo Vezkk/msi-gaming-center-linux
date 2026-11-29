@@ -1,8 +1,9 @@
 # BIOS / firmware interaction notes (MS-B908)
 
-Grounded in RE (`ARCHITECTURE.md` §§12–13, 16–17). These are behaviors the
-Linux port deliberately does **not** replicate — read before expecting the
-vendor app's persistence semantics.
+Grounded in reverse engineering of the vendor binaries; notes are archived
+outside this repository. These are behaviors the Linux port deliberately
+does **not** replicate — read before expecting the vendor app's persistence
+semantics.
 
 ## Settings persist in user config, but not before login
 

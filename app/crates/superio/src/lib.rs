@@ -1,5 +1,5 @@
 //! Nuvoton Super-IO LED access for B908-class boards
-//! (from RE: `ARCHITECTURE.md` section 17).
+//! (from archived RE notes).
 //!
 //! Protocol (as `NuvotonLED` executes it): bank-select `W(0xA00,0xFF)` then
 //! `W(0xA00,8)`, `W(0xA01,reg)`, `R/W(0xA02,val)`, restore `W(0xA00,0xFF)`.

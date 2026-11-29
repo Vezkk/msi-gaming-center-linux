@@ -2,9 +2,9 @@ NOTICE
 
 This project contains original code licensed under the MIT License (LICENSE).
 
-Reverse-engineered protocol details in ARCHITECTURE.md and the Rust/C++
-implementations were derived from publicly distributed MSI Gaming Center
-0.0.2.78 software. Raw disassembly dumps and
+Reverse-engineered protocol details in the Rust/C++ implementations were
+derived from publicly distributed MSI Gaming Center 0.0.2.78 software. Raw
+disassembly dumps and
 metadata exports were removed from the public tree; the analysis notes remain.
 
 The files under app/fixtures/ are vendor configuration data copied from the

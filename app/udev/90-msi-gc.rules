@@ -6,7 +6,7 @@
 #   sudo cp 90-msi-gc.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 #
-# Controllers (from RE: ARCHITECTURE.md sections 12 and 15):
+# Controllers (from archived RE notes):
 #   2c42:1205  MCU LED bar (msileddll _SetType path)
 #   0bb4:2c87  Super-IO-adjacent LED (mesioctrl SupportDevList #1)
 #   2833:0031  Super-IO-adjacent LED (mesioctrl SupportDevList #2)
