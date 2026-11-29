@@ -6,8 +6,8 @@ choose how fast the fans run — without booting into Windows.
 
 ## Who it is for
 
-This is an early, experimental project. Testing was done by the author on
-their personal MSI B250 Gaming Nightblade MI3 (MS-B908). Other MSI computers
+This is an early, experimental project. Testing was done by me on
+my personal MSI B250 Gaming Nightblade MI3 (MS-B908). Other MSI computers
 may work, but they have not been checked. If your machine is different, treat
 the fan and light controls as untested.
 
