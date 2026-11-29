@@ -927,7 +927,11 @@ private slots:
             LedCliStub stub(false); // CLI exits 1, so the apply fails
             FanTab tab;
             tab.curveWidget()->setPresetSilent();
-            QTest::qWait(350); // save is coalesced with the debounced apply
+            QTRY_VERIFY_WITH_TIMEOUT(
+                stub.calls().contains(QStringLiteral("fan apply")), 3000);
+            auto *applyProc = tab.findChild<QProcess *>();
+            QTRY_VERIFY_WITH_TIMEOUT(
+                applyProc && applyProc->state() == QProcess::NotRunning, 3000);
             QCOMPARE(msigcFanLastPoints(),
                      QStringLiteral("0:0,40:0,55:15,65:25,75:45,85:65,95:100"));
             QVERIFY(stub.calls().contains(QStringLiteral("fan apply")));
