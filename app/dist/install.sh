@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # msi-gc-gui install script — MSI Gaming Center Linux port
 #
 # Usage:

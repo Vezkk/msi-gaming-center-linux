@@ -37,7 +37,7 @@ sudo pacman -Syu    # updates msi-gc automatically with the system
 
 ### Publish to the AUR (any Arch user can install)
 
-1. Push the project to GitHub and create a tag, e.g. `v0.3.0`.
+1. Push the project to GitHub and create a tag, e.g. `v0.1.0`.
 2. Update `source=` in `PKGBUILD` to point at your repo/tag.
 3. Generate `.SRCINFO`:
    ```bash

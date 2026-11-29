@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "sudohelper.h"
 
 #include <QCoreApplication>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "fantab.h"
 #include "fancurvewidget.h"
 #include "../sudohelper.h"

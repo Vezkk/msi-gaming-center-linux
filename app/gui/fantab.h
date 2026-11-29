@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_FANTAB_H
 #define MSIGC_FANTAB_H
 

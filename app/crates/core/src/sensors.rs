@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Read-only hwmon sensor scan via sysfs (`/sys/class/hwmon`).
 //!
 //! Never writes. Each `hwmonN` directory contributes its `name` plus any

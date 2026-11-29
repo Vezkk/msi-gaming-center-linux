@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_LEDTAB_H
 #define MSIGC_LEDTAB_H
 

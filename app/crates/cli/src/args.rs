@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Typed CLI argument definitions and parser for `msi-gc`.
 
 use std::io::Write;

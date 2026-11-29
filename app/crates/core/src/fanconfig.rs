@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Parser for the vendor `fanconfig.xml` (fan-curve database from Gaming Center).
 //!
 //! Schema (observed): `root > FanConfigList > FanConfig(modelName, ioController, …)`

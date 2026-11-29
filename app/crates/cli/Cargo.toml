@@ -2,6 +2,7 @@
 name = "msi-gc"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "MSI Gaming Center Linux CLI (read-only in v1)"
 
 [[bin]]

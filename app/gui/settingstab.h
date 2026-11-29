@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_SETTINGSTAB_H
 #define MSIGC_SETTINGSTAB_H
 

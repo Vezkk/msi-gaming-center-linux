@@ -2,6 +2,7 @@
 name = "msi-gc-fan"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Fan curve logic and hwmon PWM apply for NCT6685D-class boards (from archived RE notes). Writes gated by msi-gc-core WriteGate."
 
 [lib]

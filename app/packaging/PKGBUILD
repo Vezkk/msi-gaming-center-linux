@@ -1,6 +1,6 @@
 # Maintainer: Vezk
 pkgname=msi-gc
-pkgver=0.3.0
+pkgver=0.1.0
 pkgrel=1
 pkgdesc="Native Linux control panel for MSI gaming PCs — LEDs, HDD activity LED, and fan curves (Super-IO /dev/port backend)"
 arch=(x86_64)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_MAINWINDOW_H
 #define MSIGC_MAINWINDOW_H
 

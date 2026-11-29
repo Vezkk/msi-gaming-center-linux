@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // msi-gc-tray: system-tray widget for the MSI Gaming Center Linux port.
 // Lives in the taskbar (QSystemTrayIcon) and lets you toggle the lights on/off
 // and change the color without opening the full GUI.

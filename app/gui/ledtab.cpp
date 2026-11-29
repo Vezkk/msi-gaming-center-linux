@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "ledtab.h"
 #include "toggleswitch.h"
 #include "../sudohelper.h"

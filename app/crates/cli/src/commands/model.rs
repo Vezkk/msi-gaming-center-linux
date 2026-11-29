@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use crate::args::{emit, emit_json, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
 use msi_gc_core::model;
 

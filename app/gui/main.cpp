@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // msi-gc-gui: Qt6 control-panel shell for the MSI Gaming Center Linux port.
 // Tabs shell out to the `msi-gc` Rust CLI (see ../crates/cli).
 // Reads are free; writes (LED Apply, LED on/off, HDD LED, Fan Apply) shell out
@@ -18,7 +19,7 @@
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("MSI Gaming Center (Linux)"));
-    app.setApplicationVersion(QStringLiteral("0.2.0"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
     app.setOrganizationName(QStringLiteral("msi-gc-linux"));
     msigcLog("startup", "gui starting, trace v6 active");
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Fan service for NCT6685D-class boards
 //! (from archived RE notes).
 //!

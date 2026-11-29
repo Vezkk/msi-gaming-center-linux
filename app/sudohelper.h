@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // msi-gc authorization helper: native Polkit (pkexec) integration with
 // silent authorization for active desktop sessions, zero password scraping.
 //

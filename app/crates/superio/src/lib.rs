@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Nuvoton Super-IO LED access for B908-class boards
 //! (from archived RE notes).
 //!

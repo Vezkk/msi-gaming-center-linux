@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_TOGGLESWITCH_H
 #define MSIGC_TOGGLESWITCH_H
 

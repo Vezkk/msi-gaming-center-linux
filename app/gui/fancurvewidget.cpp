@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "fancurvewidget.h"
 #include <QAction>
 #include <QFont>

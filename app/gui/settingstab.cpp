@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "settingstab.h"
 
 #include <QCheckBox>

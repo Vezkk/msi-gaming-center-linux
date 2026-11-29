@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! msi-gc-core: read-only building blocks for the MSI Gaming Center Linux port.
 //!
 //! All hardware *writes* (fan PWM, LED, OC) are gated behind [`safety::WriteGate`]

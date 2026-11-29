@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Safety gate: every privileged hardware write must pass through [`WriteGate`].
 //!
 //! Default is read-only. Callers opt into writes explicitly, and even then

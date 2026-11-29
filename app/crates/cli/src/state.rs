@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! State persistence for LED settings and SmartFan curve backups.
 
 use msi_gc_superio as sio;

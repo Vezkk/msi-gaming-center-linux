@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "mainwindow.h"
 #include "fantab.h"
 #include "ledtab.h"

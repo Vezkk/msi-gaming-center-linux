@@ -2,6 +2,7 @@
 name = "msi-gc-core"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Read-only core for MSI Gaming Center Linux port: sensors, config parsers, safety gate"
 
 [lib]

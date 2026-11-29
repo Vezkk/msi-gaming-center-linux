@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Subcommand modules for the `msi-gc` CLI application.
 
 pub mod fan;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! MSI LED bar HID protocol, recovered by reverse engineering
 //! (archived RE notes).
 //!

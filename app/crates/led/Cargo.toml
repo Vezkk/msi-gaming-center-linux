@@ -2,6 +2,7 @@
 name = "msi-gc-led"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "MSI LED bar HID protocol (from archived RE notes). Writes gated by msi-gc-core WriteGate."
 
 [lib]

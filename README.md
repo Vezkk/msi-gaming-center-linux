@@ -1,90 +1,51 @@
 # MSI Gaming Center Linux
 
-Native Linux control panel for MSI gaming PCs: LED bars, HDD activity LED,
-and fan curves over Super-IO. The Qt GUI stays unprivileged; each hardware
-write is a separate gated CLI call.
+A control panel for MSI gaming desktops, made for Linux. It lets you change
+the colored light bars, make the hard drive light follow disk activity, and
+choose how fast the fans run — without booting into Windows.
 
-## Status
+## Who it is for
 
-Experimental. Verified on one board (MS-B908, NCT6685D). The HID LED-bar
-path (`VID 2C42:1205`) is implemented from reverse-engineered protocol data
-but has not been validated on real hardware. Read-only commands are safe on
-any Linux host; write commands refuse to run unless the DMI data identifies
-an MSI machine.
+This is an early, experimental project. Testing was done by the author on
+their personal MSI B250 Gaming Nightblade MI3 (MS-B908). Other MSI computers
+may work, but they have not been checked. If your machine is different, treat
+the fan and light controls as untested.
 
-## What works
+## What you can do
 
-- `model`, `sensors`, `fan status`, `fan tach`, `led list`, `led status`
-- `fan apply` / `fan restore` using Nuvoton Smart Fan snapshots
-- LED color, mode, off/on, HDD LED, and register probe over Super-IO
-- Qt GUI with Fans, LED, and Settings tabs
-- Fan curve and LED state replay at GUI launch
+- See your computer's temperatures and fan speeds.
+- Pick a fan speed setup and change it while the app is open.
+- Choose colors and effects for the light bars.
+- Turn the lights off or back on.
+- Have your last choices for lights and fans restored when the app opens.
 
-## Supported hardware
+## Before you try it
 
-- MSI boards with an NCT6685D/NCT6795D Super-IO controller bound to `nct6775`
-- LED bars behind the Nuvoton Super-IO registers on those boards
-- USB HID LED bars with `VID 2C42:1205` (code present, untested)
+- The light and fan controls change real hardware. Wrong fan settings can let
+  a computer run too hot.
+- Use the Preview buttons first. They show what would happen and change
+  nothing.
+- Hardware changes are allowed only on a recognized MSI machine. On other
+  computers the app can still look around, but it will not change anything.
+- Let the app control the fans, or let the computer's own firmware control
+  them — never both at once.
 
-Other MSI models need their own register and curve data. Do not assume a
-vendor Windows feature has a Linux equivalent here.
+## Getting started
 
-## Build
-
-Requirements: Rust/Cargo, Qt6 development files, Polkit, `nct6775` kernel
-module for fan control.
-
-```bash
-cd app
-cargo build --release
-(cd gui && mkdir -p build && cd build && qmake6 ../msi-gc-gui.pro && make)
-```
-
-`./run.sh` builds anything stale and launches the GUI, so a manual build is
-optional for development.
-
-## Run
+From the project folder, run:
 
 ```bash
-./run.sh                       # build if stale, launch the GUI
-./run.sh --status              # running components and log locations
-./run.sh --cli led status      # call the Rust backend directly
-./run.sh --cli fan apply --knob=Gaming --dry-run
+./run.sh
 ```
 
-CLI commands: `model`, `sensors`, `fan-curves`, `profiles`, `games`,
-`led list|status|set|off|on|hdd|probe|poke`,
-`fan detect|tach|regs|eval|curve|apply|restore`.
-Add `--json` for machine-readable output.
+It builds whatever is missing and then opens the panel. Run
+`./run.sh --help` to see the other options.
 
-## Safety
+## Learn more
 
-- GUI never runs as root.
-- Writes require all three: `--allow-writes`, root (or `CAP_SYS_RAWIO`), and
-  an MSI DMI match.
-- Use `--dry-run` first. It touches no hardware.
-- `fan apply` programs and commits a Smart Fan table in the Super-IO. The
-  table stays active until `fan restore` or the controller is reprogrammed.
-- BIOS Smart Fan and this tool must not drive the same header; only one
-  should own the curve.
-- Raw port I/O (`/dev/port`) and `nct6775` must not own the chip at once.
-
-See `app/docs/HARDWARE_RUNBOOK.md` and `app/docs/BIOS_NOTES.md` before the
-first write.
-
-## Install
-
-Packaging and system authorization are described in
-`app/dist/DISTRIBUTE.md`. Arch packaging lives in `app/packaging/`.
-
-## Documentation
-
-- Reverse-engineering notes are archived outside this repository
-- `app/docs/HARDWARE_RUNBOOK.md` — validation steps on real hardware
-- `app/docs/BIOS_NOTES.md` — firmware interactions and deliberate omissions
+Technical notes live under `app/docs/`, including the step-by-step hardware
+checks. Installation instructions are in `app/dist/`.
 
 ## License
 
-MIT — see `LICENSE`. Protocol details were derived from publicly distributed
-vendor binaries; `app/fixtures/*.xml` contains vendor configuration data used
-at runtime. See `NOTICE`.
+Free and open source under the MIT license. See `LICENSE` and `NOTICE`.

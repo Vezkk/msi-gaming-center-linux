@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! `msi-gc` — MSI Gaming Center Linux CLI.
 
 pub mod args;

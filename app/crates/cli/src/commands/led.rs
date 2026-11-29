@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use crate::args::{
     emit, emit_json, CliArgs, LedSubcommand, EXIT_RUNTIME_ERROR, EXIT_SAFETY_REFUSED, EXIT_SUCCESS,
     EXIT_USAGE_ERROR,

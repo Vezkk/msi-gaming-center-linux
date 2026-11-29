@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Parsers for `gamingprofile.xml` (scenario profiles) and `supports.xml`
 //! (game executable list) from Gaming Center.
 

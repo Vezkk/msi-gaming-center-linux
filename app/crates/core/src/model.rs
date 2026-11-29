@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Machine identification via DMI sysfs (read-only).
 
 use serde::{Deserialize, Serialize};

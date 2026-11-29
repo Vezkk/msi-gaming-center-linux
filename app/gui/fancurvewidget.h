@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef MSIGC_FANCURVEWIDGET_H
 #define MSIGC_FANCURVEWIDGET_H
 
