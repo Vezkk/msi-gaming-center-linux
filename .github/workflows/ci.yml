@@ -60,3 +60,6 @@ jobs:
 
       - name: Public Release Hygiene Checks
         run: bash scripts/tests/tst_public_scrub.sh
+
+      - name: Packaging Static Checks
+        run: bash scripts/tests/tst_packaging.sh
