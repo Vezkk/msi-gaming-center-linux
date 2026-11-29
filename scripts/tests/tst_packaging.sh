@@ -101,6 +101,21 @@ do
   done
 done
 
+# --- RPM recipe installs the full staged payload by concrete path ---
+spec="$ROOT/app/packaging/rpm/msi-gc.spec"
+for needle in \
+  usr/share/msi-gaming-center/fixtures \
+  etc/xdg/autostart \
+  usr/share/polkit-1 \
+  usr/lib/udev \
+  usr/lib/systemd \
+  usr/lib/modules-load.d/msi-gc.conf \
+  usr/share/doc/msi-gc/NOTICE
+do
+  grep -Fq "$needle" "$spec" \
+    || fail "rpm spec does not install $needle"
+done
+
 # --- Debian source metadata ---
 [ -f "$ROOT/app/packaging/debian/changelog" ] || fail 'missing debian/changelog'
 [ -f "$ROOT/app/packaging/debian/source/format" ] || fail 'missing debian/source/format'
