@@ -185,28 +185,9 @@ LedTab::LedTab(QWidget *parent) : QWidget(parent) {
     setStatus(tr("Ready"));
     layout->addWidget(m_statusLabel);
 
-    // ---- Diagnostics: hidden unless Settings -> Enable logs ----
-    m_diagnostics = new QGroupBox(tr("Diagnostics"), this);
-    m_diagnostics->setObjectName(QStringLiteral("diagnostics"));
-    auto *diagLayout = new QVBoxLayout(m_diagnostics);
-    diagLayout->setSpacing(6);
-    auto *actions = new QHBoxLayout();
-    m_refreshBtn = new QPushButton(tr("Refresh"), m_diagnostics);
-    m_refreshBtn->setCursor(Qt::PointingHandCursor);
-    m_refreshBtn->setStyleSheet(buttonStyle(false, false));
-    actions->addWidget(m_refreshBtn);
-    actions->addStretch();
-    diagLayout->addLayout(actions);
-    m_view = new QPlainTextEdit(m_diagnostics);
-    m_view->setReadOnly(true);
-    m_view->setMaximumHeight(120);
-    m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    diagLayout->addWidget(m_view);
-    layout->addWidget(m_diagnostics);
-    m_diagnostics->setVisible(false);
+    // ---- Diagnostics: created only when Settings -> Enable logs is on ----
     layout->addStretch();
 
-    connect(m_refreshBtn, &QPushButton::clicked, this, &LedTab::refresh);
     connect(pickBtn, &QPushButton::clicked, this, &LedTab::pickColor);
     connect(m_rgbToggle, &QAbstractButton::toggled, this, &LedTab::toggleRgb);
     connect(m_hddToggle, &QAbstractButton::toggled, this, &LedTab::toggleHdd);
@@ -280,14 +261,38 @@ void LedTab::syncFromExternalState() {
     m_lastAppliedKey = QStringLiteral("%1|%2").arg(rgbHex()).arg(currentMode());
 }
 
+void LedTab::ensureDiagnostics() {
+    if (m_diagnostics) return;
+    m_diagnostics = new QGroupBox(tr("Diagnostics"), this);
+    m_diagnostics->setObjectName(QStringLiteral("diagnostics"));
+    auto *diagLayout = new QVBoxLayout(m_diagnostics);
+    diagLayout->setSpacing(6);
+    auto *actions = new QHBoxLayout();
+    m_refreshBtn = new QPushButton(tr("Refresh"), m_diagnostics);
+    m_refreshBtn->setCursor(Qt::PointingHandCursor);
+    m_refreshBtn->setStyleSheet(buttonStyle(false, false));
+    actions->addWidget(m_refreshBtn);
+    actions->addStretch();
+    diagLayout->addLayout(actions);
+    m_view = new QPlainTextEdit(m_diagnostics);
+    m_view->setReadOnly(true);
+    m_view->setMaximumHeight(120);
+    m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    diagLayout->addWidget(m_view);
+    qobject_cast<QVBoxLayout *>(layout())->insertWidget(layout()->count() - 1, m_diagnostics);
+    connect(m_refreshBtn, &QPushButton::clicked, this, &LedTab::refresh);
+}
+
 void LedTab::refresh() {
+    if (!m_view) return;
     m_view->setPlainText(msigcRunCli({QStringLiteral("led"), QStringLiteral("list")}));
     setStatus(tr("Refreshed"));
 }
 
 void LedTab::setLogsVisible(bool on) {
-    m_diagnostics->setVisible(on);
-    m_refreshBtn->setEnabled(on);
+    if (on) ensureDiagnostics();
+    if (m_diagnostics) m_diagnostics->setVisible(on);
+    if (m_refreshBtn) m_refreshBtn->setEnabled(on);
     if (on) refresh();
 }
 
@@ -373,7 +378,7 @@ void LedTab::toggleRgb(bool on) {
         }
         setStatus(out, true);
     }
-    m_view->setPlainText(out);
+    if (m_view) m_view->setPlainText(out);
 }
 
 void LedTab::toggleHdd(bool on) {
@@ -392,7 +397,7 @@ void LedTab::toggleHdd(bool on) {
         QMessageBox::warning(this, tr("MSI Gaming Center — write failed"), out);
         setStatus(out, true);
     }
-    m_view->setPlainText(out);
+    if (m_view) m_view->setPlainText(out);
 }
 
 void LedTab::favoriteClicked(int index) {
@@ -796,7 +801,7 @@ QString LedTab::applyNow(const QColor &c, int mode, bool force) {
     const QString out = msigcRunSudoCli(a, this);
     const bool ok = out.startsWith(QStringLiteral("superio led"))
         || out.startsWith(QStringLiteral("led report sent"));
-    m_view->setPlainText(out);
+    if (m_view) m_view->setPlainText(out);
     if (ok) {
         msigcSetLedLast(u'#' + rgbHex(), mode);
         msigcSetLedRgbOn(true);

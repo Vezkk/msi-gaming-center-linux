@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # run.sh — one-stop launcher for MSI Gaming Center Linux (dev machine).
 #
-# Builds whatever is missing or stale (CLI, GUI panel, tray), then starts the
-# GUI and the tray for your desktop session. Safe to re-run: running instances
-# of its own binaries are replaced. It never signals any other process.
+# Builds whatever is missing or stale (CLI and GUI panel), then starts the
+# GUI for your desktop session. The tray is opt-in via --tray-only or --all.
+# Safe to re-run: running instances of its own binaries are replaced. It never
+# signals any other process.
 #
-#   ./run.sh                  launch GUI + tray (rebuild first when stale)
+#   ./run.sh                  launch GUI only (rebuild first when stale)
 #   ./run.sh --build          force a rebuild, then launch
 #   ./run.sh --gui-only       launch only the GUI panel
-#   ./run.sh --tray-only      launch only the tray
+#   ./run.sh --tray-only      launch only the tray (manual opt-in)
+#   ./run.sh --all            launch GUI + tray (manual opt-in)
 #   ./run.sh --stop           stop the GUI + tray
 #   ./run.sh --status         show what is running and where the logs are
 #   ./run.sh --cli <args...>  run the backend CLI, e.g. ./run.sh --cli led list
@@ -49,10 +51,21 @@ is_stale() {
 	local bin="$1"
 	shift
 	[ -x "$bin" ] || return 0
+	local -a roots=() excludes=()
+	local root
+	for root in "$@"; do
+		roots+=("$root")
+		# Anchor exclusions to the supplied root; plain '*/build/*' would also
+		# match a checkout living under a directory named build or tests.
+		excludes+=( -path "$root/build" -o -path "$root/build/*" -o \
+		            -path "$root/tests" -o -path "$root/tests/*" -o \
+		            -path "$root/*/tests" -o -path "$root/*/tests/*" -o )
+	done
 	local hit
-	hit="$(find "$@" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.pro' \
-		-o -name '*.rs' -o -name 'Cargo.toml' \) -newer "$bin" -print -quit \
-		2>/dev/null || true)"
+	hit="$(find "${roots[@]}" \( "${excludes[@]}" -false \) -prune -o \
+		-type f \( -name '*.cpp' -o -name '*.h' -o -name '*.pro' \
+		-o -name '*.rs' -o -name 'Cargo.toml' \) \
+		-newer "$bin" -print -quit 2>/dev/null || true)"
 	[ -n "$hit" ]
 }
 
@@ -198,7 +211,7 @@ status_mode() {
 	sudo_hint
 }
 
-usage() { sed -n '2,18p' "$0"; }  # keep in sync with the header above
+usage() { sed -n '2,20p' "$0"; }  # keep in sync with the header above
 
 VERBOSE="${VERBOSE:-0}"
 
@@ -219,7 +232,7 @@ if [ $# -gt 0 ] && [ "$1" = "--cli" ]; then
 	fi
 fi
 
-MODE=both
+MODE=gui
 BUILD=0
 VERBOSE=0
 while [ $# -gt 0 ]; do
@@ -230,6 +243,7 @@ while [ $# -gt 0 ]; do
 		--status) MODE=status ;;
 		--gui-only) MODE=gui ;;
 		--tray-only) MODE=tray ;;
+		--all) MODE=both ;;
 		--auth-setup)
 			"$DEV_AUTH" --setup
 			exit 0
@@ -262,7 +276,7 @@ case "$MODE" in
 		if [ "$BUILD" = 1 ] || is_stale "$CLI_BIN" "$APP/crates" "$APP/Cargo.toml" "$APP/Cargo.lock"; then
 			build_cli
 		fi
-		if [ "$MODE" != tray ] && { [ "$BUILD" = 1 ] || is_stale "$GUI_BIN" "$APP/gui/main.cpp" "$APP/gui/msi-gc-gui.pro" "$APP/sudohelper.h"; }; then
+		if [ "$MODE" != tray ] && { [ "$BUILD" = 1 ] || is_stale "$GUI_BIN" "$APP/gui" "$APP/sudohelper.h"; }; then
 			build_gui
 		fi
 		if [ "$MODE" != gui ] && { [ "$BUILD" = 1 ] || is_stale "$TRAY_BIN" "$APP/tray/main.cpp" "$APP/tray/msi-gc-tray.pro" "$APP/sudohelper.h"; }; then

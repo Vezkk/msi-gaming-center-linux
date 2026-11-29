@@ -73,6 +73,7 @@ private:
     QString rgbHex() const;
     void updateSwatch();
     void setStatus(const QString &text, bool error = false);
+    void ensureDiagnostics();
 
     struct Fav {
         QString name;

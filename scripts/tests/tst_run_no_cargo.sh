@@ -5,12 +5,13 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d)"
-trap 'kill "${GUI_PID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+trap 'kill "${GUI_PID:-}" "${TRAY_PID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$*"; }
 
 make_tree() {
+    rm -rf "$TMP/app" "$TMP/cargo.log"
     mkdir -p "$TMP/app/target/release" "$TMP/app/crates/core/src" \
              "$TMP/app/gui/build" "$TMP/app/tray" "$TMP/bin"
 
@@ -30,8 +31,8 @@ make_tree() {
     cp "$ROOT/run.sh" "$TMP/run.sh"
 
     for cmd in find pgrep readlink nohup tail sleep sed dirname basename mkdir chmod touch ln cp; do
-        src="$(command -v "$cmd" || true)"
-        [ -n "$src" ] && ln -sf "$src" "$TMP/bin/$cmd"
+        tool_src="$(command -v "$cmd" || true)"
+        [ -n "$tool_src" ] && ln -sf "$tool_src" "$TMP/bin/$cmd"
     done
     touch -d '2020-01-01' "$TMP/app/crates/core/src/lib.rs" "$TMP/app/Cargo.toml" \
           "$TMP/app/Cargo.lock" "$TMP/app/gui/main.cpp" "$TMP/app/gui/msi-gc-gui.pro" \
@@ -98,3 +99,133 @@ case "$out" in
     *) fail "expected a clear missing-binary error, got: $out" ;;
 esac
 pass "missing CLI with no cargo fails clearly"
+
+# --- Case 5: default launch starts GUI only, never builds or starts tray ---
+make_tree
+touch "$TMP/app/tray/main.cpp"
+out="$(run_launcher)" || fail "default launch exited nonzero: $out"
+GUI_PID="$(printf '%s\n' "$out" | sed -n 's/.*gui: started (pid \([0-9]*\)).*/\1/p')"
+[ -n "$GUI_PID" ] || fail "GUI did not start: $out"
+case "$out" in
+    *"tray: started"*) fail "default launch started tray: $out" ;;
+esac
+case "$out" in
+    *"qmake (tray"*|*"make (msi-gc-tray"*) fail "default launch built tray: $out" ;;
+esac
+kill "$GUI_PID" 2>/dev/null || true
+wait "$GUI_PID" 2>/dev/null || true
+GUI_PID=""
+pass "default launch starts GUI only and skips tray"
+
+# --- Case 6: --tray-only still starts tray without GUI ---
+make_tree
+touch "$TMP/app/gui/main.cpp"
+out="$(run_launcher --tray-only)" || fail "--tray-only exited nonzero: $out"
+TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
+[ -n "$TRAY_PID" ] || fail "tray did not start: $out"
+case "$out" in
+    *"gui: started"*) fail "--tray-only started GUI: $out" ;;
+esac
+case "$out" in
+    *"qmake (gui"*|*"make (msi-gc-gui"*) fail "--tray-only built GUI: $out" ;;
+esac
+kill "$TRAY_PID" 2>/dev/null || true
+wait "$TRAY_PID" 2>/dev/null || true
+TRAY_PID=""
+pass "--tray-only starts tray only and skips GUI"
+
+# --- Case 7: --stop still stops tray instances ---
+make_tree
+# stop_it matches /proc/<pid>/exe, so this case needs a real ELF, not a script.
+printf '%s\n' '#include <unistd.h>' 'int main(void) { for (;;) pause(); }' \
+    > "$TMP/tray_idle.c"
+/usr/bin/cc "$TMP/tray_idle.c" -o "$TMP/app/tray/msi-gc-tray"
+out="$(run_launcher --tray-only)" || fail "--tray-only setup failed: $out"
+TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
+[ -n "$TRAY_PID" ] || fail "tray did not start for stop test: $out"
+out="$(run_launcher --stop)" || fail "--stop exited nonzero: $out"
+case "$out" in
+    *"tray: stopped"*) : ;;
+    *) fail "expected --stop to report tray stopped, got: $out" ;;
+esac
+if kill -0 "$TRAY_PID" 2>/dev/null; then
+    fail "--stop left tray running (pid $TRAY_PID)"
+fi
+TRAY_PID=""
+pass "--stop stops tray instances"
+
+# --- Case 8: --help shows all launcher options ---
+make_tree
+out="$(run_launcher --help)" || fail "--help exited nonzero: $out"
+case "$out" in
+    *"--verbose"*) : ;;
+    *) fail "--help omitted --verbose: $out" ;;
+esac
+pass "--help shows all launcher options"
+
+# --- Case 9: GUI staleness includes MainWindow sources ---
+for src in mainwindow.cpp mainwindow.h; do
+    make_tree
+    printf '%s\n' 'source' > "$TMP/app/gui/$src"
+    touch -d '2030-01-01' "$TMP/app/gui/$src"
+    out="$(run_launcher --gui-only)" || out="$out"
+    case "$out" in
+        *"qmake (gui, first build)"*|*"make (msi-gc-gui)"*|*"qmake/qmake6 not found"*) : ;;
+        *) fail "stale $src did not trigger a GUI rebuild: $out" ;;
+    esac
+done
+pass "GUI staleness includes MainWindow sources"
+
+# --- Case 10: --all starts both GUI and tray ---
+make_tree
+out="$(run_launcher --all)" || fail "--all exited nonzero: $out"
+GUI_PID="$(printf '%s\n' "$out" | sed -n 's/.*gui: started (pid \([0-9]*\)).*/\1/p')"
+TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
+[ -n "$GUI_PID" ] || fail "--all did not start GUI: $out"
+[ -n "$TRAY_PID" ] || fail "--all did not start tray: $out"
+kill "$GUI_PID" "$TRAY_PID" 2>/dev/null || true
+wait "$GUI_PID" 2>/dev/null || true
+wait "$TRAY_PID" 2>/dev/null || true
+GUI_PID=""
+TRAY_PID=""
+pass "--all starts both GUI and tray"
+
+# --- Case 11: GUI staleness includes all GUI sources ---
+for src in fantab.cpp ledtab.cpp settingstab.cpp fancurvewidget.cpp toggleswitch.cpp; do
+    make_tree
+    printf '%s\n' 'source' > "$TMP/app/gui/$src"
+    touch -d '2030-01-01' "$TMP/app/gui/$src"
+    out="$(run_launcher --gui-only)" || out="$out"
+    case "$out" in
+        *"qmake (gui, first build)"*|*"make (msi-gc-gui)"*|*"qmake/qmake6 not found"*) : ;;
+        *) fail "stale $src did not trigger a GUI rebuild: $out" ;;
+    esac
+done
+pass "GUI staleness includes all GUI sources"
+
+# --- Case 12: exclusions must not depend on ancestor directory names ---
+make_tree
+LANE="$TMP/build/lane"
+mkdir -p "$LANE"
+/usr/bin/cp -a "$TMP/app" "$LANE/app"
+/usr/bin/cp "$TMP/run.sh" "$LANE/run.sh"
+touch -d '2030-01-01' "$LANE/app/gui/fantab.cpp"
+out="$(TMP="$LANE" MSI_GC_LOG_DIR="$LANE/logs" HOME="$LANE/home" PATH="$TMP/bin:/usr/bin:/bin" \
+    /usr/bin/bash "$LANE/run.sh" --gui-only 2>&1)" || out="$out"
+case "$out" in
+    *"qmake (gui, first build)"*|*"make (msi-gc-gui)"*|*"qmake/qmake6 not found"*) : ;;
+    *) fail "stale source under a /build/ path did not trigger a GUI rebuild: $out" ;;
+esac
+pass "GUI staleness works under build-named ancestor paths"
+
+# --- Case 13: nested crate test files must not trigger a CLI rebuild ---
+make_tree
+mkdir -p "$TMP/app/crates/cli/tests"
+printf '%s\n' 'fn test() {}' > "$TMP/app/crates/cli/tests/cli_integration.rs"
+touch -d '2030-01-01' "$TMP/app/crates/cli/tests/cli_integration.rs"
+printf '%s\n' '#!/usr/bin/bash' 'printf "fake-cargo %s\\n" "$*" >> "$TMP/cargo.log"' \
+    > "$TMP/bin/cargo"
+chmod +x "$TMP/bin/cargo"
+out="$(run_launcher --gui-only)" || fail "--gui-only exited nonzero with nested test change: $out"
+[ ! -f "$TMP/cargo.log" ] || fail "nested test change triggered a CLI rebuild: $out"
+pass "nested crate tests do not trigger CLI rebuilds"

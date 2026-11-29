@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include <QScopedPointer>
 #include <QSignalSpy>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -16,6 +17,7 @@
 #include "../fancurvewidget.h"
 #include "../fantab.h"
 #include "../ledtab.h"
+#include "../mainwindow.h"
 #include "../settingstab.h"
 #include "../toggleswitch.h"
 #include "../../sudohelper.h"
@@ -402,21 +404,31 @@ private slots:
         QVERIFY(swatch->styleSheet().contains(hex->text(), Qt::CaseInsensitive));
     }
 
-    void testLedDiagnosticsHiddenByDefault() {
+    void testLedDiagnosticsCreatedOnlyWhenLogsEnabled() {
         LedTab tab;
+        QVERIFY(tab.findChild<QGroupBox *>(QStringLiteral("diagnostics")) == nullptr);
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
+
+        tab.setLogsVisible(true);
         auto *diag = tab.findChild<QGroupBox *>(QStringLiteral("diagnostics"));
         QVERIFY(diag != nullptr);
-        QVERIFY(diag->isHidden());
+        QVERIFY(!diag->isHidden());
 
         auto *view = diag->findChild<QPlainTextEdit *>();
         QVERIFY(view != nullptr);
         QVERIFY(view->maximumHeight() > 0);
         QVERIFY(view->maximumHeight() <= 120);
 
-        tab.setLogsVisible(true);
-        QVERIFY(!diag->isHidden());
         tab.setLogsVisible(false);
         QVERIFY(diag->isHidden());
+    }
+
+    void testLedRefreshWorksWithLogsDisabled() {
+        LedCliStub stub;
+        LedTab tab;
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
+        tab.refresh();
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
     }
 
     void testLedEffectButtonsContract() {
@@ -575,6 +587,31 @@ private slots:
         msigcSetFanLastPoints(orig);
     }
 
+    void testFanLogViewCreatedOnlyWhenEnabled() {
+        LedCliStub stub;
+        FanTab tab;
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
+
+        tab.setLogsVisible(true);
+        auto *view = tab.findChild<QPlainTextEdit *>();
+        QVERIFY(view != nullptr);
+        QVERIFY(!view->isHidden());
+        QVERIFY(view->maximumHeight() > 0 && view->maximumHeight() <= 120);
+
+        tab.setLogsVisible(false);
+        QVERIFY(view->isHidden());
+    }
+
+    void testFanActionsWorkWithLogsDisabled() {
+        LedCliStub stub;
+        FanTab tab;
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
+        tab.refresh();
+        tab.preview();
+        tab.tach();
+        QVERIFY(tab.findChild<QPlainTextEdit *>() == nullptr);
+    }
+
     void testFanTabFlushPersistsBeforeDebounce() {
         const QString orig = msigcFanLastPoints();
         msigcSetFanLastPoints(QString());
@@ -611,6 +648,84 @@ private slots:
         }
         if (orig.isValid()) s.setValue(QStringLiteral("start/applyFan"), orig);
         else s.remove(QStringLiteral("start/applyFan"));
+    }
+
+    void testMainWindowCreatesLedAndSettingsLazily() {
+        MainWindow w;
+        auto *tabs = w.findChild<QTabWidget *>();
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Fans"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("LED"));
+        QCOMPARE(tabs->tabText(2), QStringLiteral("Settings"));
+        QVERIFY(w.findChild<LedTab *>() == nullptr);
+        QVERIFY(w.findChild<SettingsTab *>() == nullptr);
+        QVERIFY(w.fanTab() != nullptr);
+
+        tabs->setCurrentIndex(1);
+        LedTab *led = w.findChild<LedTab *>();
+        QVERIFY(led != nullptr);
+        QCOMPARE(tabs->widget(1), led);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("LED"));
+        QCOMPARE(tabs->count(), 3);
+        QVERIFY(w.findChild<SettingsTab *>() == nullptr);
+
+        tabs->setCurrentIndex(2);
+        SettingsTab *settings = w.findChild<SettingsTab *>();
+        QVERIFY(settings != nullptr);
+        QCOMPARE(tabs->widget(2), settings);
+        QCOMPARE(tabs->tabText(2), QStringLiteral("Settings"));
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(w.ledTab(), led);
+        QCOMPARE(w.settingsTab(), settings);
+    }
+
+    void testMainWindowAccessorsCreateTabsOnDemand() {
+        MainWindow w;
+        auto *tabs = w.findChild<QTabWidget *>();
+        QVERIFY(tabs != nullptr);
+        QVERIFY(w.findChild<LedTab *>() == nullptr);
+        LedTab *led = w.ledTab();
+        QVERIFY(led != nullptr);
+        QCOMPARE(w.findChild<LedTab *>(), led);
+        QCOMPARE(tabs->widget(1), led);
+
+        QVERIFY(w.findChild<SettingsTab *>() == nullptr);
+        SettingsTab *settings = w.settingsTab();
+        QVERIFY(settings != nullptr);
+        QCOMPARE(w.findChild<SettingsTab *>(), settings);
+        QCOMPARE(tabs->widget(2), settings);
+        QCOMPARE(tabs->count(), 3);
+    }
+
+    void testMainWindowLogToggleReachesLazyLedTab() {
+        QSettings s;
+        const QVariant orig = s.value(QStringLiteral("logs/enabled"));
+        s.setValue(QStringLiteral("logs/enabled"), false);
+        {
+            MainWindow w;
+            auto *tabs = w.findChild<QTabWidget *>();
+            QVERIFY(tabs != nullptr);
+            QVERIFY(w.fanTab()->findChild<QPlainTextEdit *>() == nullptr);
+
+            tabs->setCurrentIndex(2);
+            auto *settings = w.findChild<SettingsTab *>();
+            QVERIFY(settings != nullptr);
+            settings->setShowLogs(true);
+            auto *fanView = w.fanTab()->findChild<QPlainTextEdit *>();
+            QVERIFY(fanView != nullptr);
+            QVERIFY(!fanView->isHidden());
+            QVERIFY(w.findChild<LedTab *>() == nullptr);
+
+            tabs->setCurrentIndex(1);
+            auto *led = w.findChild<LedTab *>();
+            QVERIFY(led != nullptr);
+            auto *diagnostics = led->findChild<QGroupBox *>(QStringLiteral("diagnostics"));
+            QVERIFY(diagnostics != nullptr);
+            QVERIFY(!diagnostics->isHidden());
+        }
+        if (orig.isValid()) s.setValue(QStringLiteral("logs/enabled"), orig);
+        else s.remove(QStringLiteral("logs/enabled"));
     }
 
 private:

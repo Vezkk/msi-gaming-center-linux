@@ -85,11 +85,7 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     layout->addWidget(m_hwStatus);
 
     // --- Row 4: CLI Output / Log Console ---
-    m_view = new QPlainTextEdit(this);
-    m_view->setReadOnly(true);
-    m_view->setMaximumHeight(120);
-    m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    layout->addWidget(m_view);
+    // Created only when logs are enabled; see ensureLogView().
 
     // Presets
     connect(silentBtn, &QPushButton::clicked, m_curve, &FanCurveWidget::setPresetSilent);
@@ -183,7 +179,7 @@ void FanTab::onApplyFinished(int exitCode, QProcess::ExitStatus exitStatus) {
     Q_UNUSED(exitStatus);
     const QString out = QString::fromLocal8Bit(m_applyProcess->readAllStandardOutput()).trimmed();
     const QString err = QString::fromLocal8Bit(m_applyProcess->readAllStandardError()).trimmed();
-    m_view->appendPlainText(out.isEmpty() ? err : out);
+    if (m_view) m_view->appendPlainText(out.isEmpty() ? err : out);
     if (out.contains(QStringLiteral("fan apply ok"))) {
         m_hwStatus->setStyleSheet(QStringLiteral("font-weight: bold; color: #00ff88; padding: 4px 8px; background-color: #1a221a; border: 1px solid #2e442e; border-radius: 4px;"));
         m_hwStatus->setText(tr("✓ Hardware curve applied (7 points written to NCT6685D Bank 11)"));
@@ -305,11 +301,22 @@ void FanTab::hideEvent(QHideEvent *event) {
     m_telemetryTimer->stop();
 }
 
+void FanTab::ensureLogView() {
+    if (m_view) return;
+    m_view = new QPlainTextEdit(this);
+    m_view->setReadOnly(true);
+    m_view->setMaximumHeight(120);
+    m_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    qobject_cast<QVBoxLayout *>(layout())->addWidget(m_view);
+}
+
 void FanTab::refresh() {
+    if (!m_view) return;
     m_view->setPlainText(msigcRunCli({QStringLiteral("fan"), QStringLiteral("status")}));
 }
 
 void FanTab::tach() {
+    if (!m_view) return;
     const QString tachOut = msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("tach")}, this);
     m_view->setPlainText(tachOut);
     QRegularExpression re(QStringLiteral("fan1:\\s*count=\\s*(\\d+).*?pwm=\\s*(\\d+)\\s*\\((\\d+)%\\)"));
@@ -324,11 +331,13 @@ void FanTab::tach() {
 }
 
 void FanTab::preview() {
+    if (!m_view) return;
     m_view->setPlainText(msigcRunCli(applyArgs(true)));
 }
 
 void FanTab::setLogsVisible(bool on) {
-    m_view->setVisible(on);
+    if (on) ensureLogView();
+    if (m_view) m_view->setVisible(on);
     m_refreshBtn->setEnabled(on);
     if (on) refresh();
 }

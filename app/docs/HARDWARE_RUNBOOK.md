@@ -91,10 +91,11 @@ sudo ./target/debug/msi-gc fan apply --knob=Gaming --allow-writes
 
 ## 6. GUI (as your user — never as root)
 
-One-liner from the repo root (builds what is stale, starts panel + tray,
+One-liner from the repo root (builds what is stale, starts the panel only,
 replaces old instances; `./run.sh --help` for options, `--status`, `--stop`,
-`--verbose`, single-component launches, and a `./run.sh --cli …` backend
-passthrough):
+`--verbose`, and a `./run.sh --cli …` backend passthrough). The tray stays in
+the tree but no longer starts by default: use `./run.sh --tray-only` or
+`./run.sh --all` to launch it manually:
 
 ```
 ./run.sh
