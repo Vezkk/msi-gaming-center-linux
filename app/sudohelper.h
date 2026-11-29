@@ -24,7 +24,15 @@ struct MsigcLedStatus {
 };
 
 void msigcLog(const char *what, const QString &detail);
+/// Append a failed unattended startup apply to the startup log. Returns false
+/// only when the log cannot be opened.
+bool msigcLogStartupApplyFailure(const QString &output);
 QString msigcCliPath();
+
+/// Unified user settings: org `msi-gc-linux`, app `msi-gc`.
+QSettings msigcAppSettings();
+/// One-time copy of legacy GUI/tray keys into the unified store. Idempotent.
+void msigcMigrateLegacySettings();
 
 QSettings msigcSharedLedSettings();
 QString msigcNormalizeLedRgb(const QString &v);

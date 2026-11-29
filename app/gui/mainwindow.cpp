@@ -4,6 +4,8 @@
 #include "ledtab.h"
 #include "settingstab.h"
 
+#include "../sudohelper.h"
+
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QTabWidget>
@@ -14,7 +16,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     m_tabs = new QTabWidget(this);
 
-    QSettings store;
+    QSettings store = msigcAppSettings();
     m_logsEnabled = store.value(QStringLiteral("logs/enabled"), false).toBool();
 
     // Fans is the landing tab and restores the saved curve at construction;

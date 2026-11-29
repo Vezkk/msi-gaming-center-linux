@@ -78,6 +78,24 @@ if git grep -Fq 'smartfan-ci' -- app; then
   fail 'stale fan backup filename still referenced'
 fi
 
+# Login autostart entry must ship in every package route.
+AUTOSTART='app/packaging/autostart/msi-gc.desktop'
+[ -f "$AUTOSTART" ] || fail 'missing autostart desktop entry'
+if [ -f "$AUTOSTART" ]; then
+  grep -Fq 'Exec=/usr/bin/msi-gc-gui --start-hidden' "$AUTOSTART" || fail 'autostart entry does not launch the hidden GUI'
+  grep -Fq 'TryExec=/usr/bin/msi-gc-gui' "$AUTOSTART" || fail 'autostart entry has no TryExec guard'
+fi
+for route in app/packaging/PKGBUILD app/packaging/rpm/msi-gc.spec app/packaging/debian/msi-gc.install app/dist/install.sh; do
+  grep -q 'autostart/msi-gc.desktop' "$route" || fail "autostart entry not installed by $route"
+done
+
+# The tray binary is deactivated: no shipped route builds, launches or documents it.
+for route in run.sh scripts/test-all.sh .github/workflows/ci.yml README.md app/docs/HARDWARE_RUNBOOK.md app/docs/BIOS_NOTES.md app/dist/DISTRIBUTE.md; do
+  if grep -Fq 'msi-gc-tray' "$route" || grep -Fq -- '--tray-only' "$route"; then
+    fail "tray still active in $route"
+  fi
+done
+
 # The gate must run in the local quality suite and in CI.
 if ! grep -q 'tst_public_scrub.sh' scripts/test-all.sh; then
   fail 'scrub gate not wired into test-all.sh'

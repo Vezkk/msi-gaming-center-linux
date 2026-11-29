@@ -1,7 +1,9 @@
 # Distributing msi-gc-gui
 
 The app is two binaries (Rust CLI + Qt GUI) plus system integration
-(Polkit policy, udev rule, `.desktop`). There are two distribution routes:
+(Polkit policy, udev rule, `.desktop` and an XDG autostart entry). Packages
+install `/etc/xdg/autostart/msi-gc.desktop`, so the panel starts hidden at
+login and applies saved settings. There are two distribution routes:
 
 | Route | Effort | Updates via |
 |-------|--------|-------------|
@@ -19,6 +21,7 @@ Files in `app/packaging/`:
 - `PKGBUILD` — builds both binaries, installs to `/usr/bin`
 - `msi-gc.install` — post-install hooks (driver load, udev reload, desktop DB)
 - `msi-gc.desktop` — app menu entry
+- `autostart/msi-gc.desktop` — login autostart entry, installed to `/etc/xdg/autostart`
 
 ### Build and install locally
 

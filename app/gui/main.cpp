@@ -9,12 +9,15 @@
 
 #include <QApplication>
 #include <QDebug>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QSettings>
 #include <QTimer>
 
 #include "../sudohelper.h"
 #include "ledtab.h"
 #include "mainwindow.h"
+#include "startup.h"
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
@@ -26,6 +29,7 @@ int main(int argc, char **argv) {
     const QStringList args = app.arguments();
     const bool smoke = args.contains(QStringLiteral("--smoke"));
     const bool selftest = args.contains(QStringLiteral("--selftest"));
+    const bool hidden = msigcStartHiddenRequested(args);
 
     if (selftest) {
         // Widget-level regression test, no hardware/CLI touched.
@@ -37,6 +41,10 @@ int main(int argc, char **argv) {
         return LedTab::runStateSyncSelfTest();
     }
 
+    // Fold the legacy GUI/tray config files into one store before any tab
+    // reads a setting. Safe to call on every launch.
+    msigcMigrateLegacySettings();
+
     MainWindow window;
 
     if (smoke) {
@@ -46,33 +54,66 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    QSettings store;
+    // Single instance: try to own the socket. Only remove a stale socket
+    // after listen and notify both failed, so a live instance is never evicted.
+    const QString socketName = msigcStartupSocketName();
+    QLocalServer server;
+    bool serverReady = server.listen(socketName);
+    if (!serverReady) {
+        if (msigcNotifyRunningInstance(socketName)) return 0;
+        server.removeServer(socketName);
+        serverReady = server.listen(socketName);
+    }
+    if (serverReady) {
+        QObject::connect(&server, &QLocalServer::newConnection, [&window, &server] {
+            while (QLocalSocket *client = server.nextPendingConnection()) {
+                client->readAll();
+                client->disconnectFromServer();
+                client->deleteLater();
+            }
+            window.show();
+            window.raise();
+            window.activateWindow();
+        });
+    } else {
+        msigcLogStartupApplyFailure(QStringLiteral("error: single-instance server unavailable"));
+    }
 
-    // Opt-in: replay the last verified LED state from shared Settings.
-    if (store.value(QStringLiteral("start/applyLed"), false).toBool()) {
+    QSettings store = msigcAppSettings();
+    QStringList applyOutputs;
+
+    // Replay saved settings even when started hidden by the autostart entry.
+    if (store.value(QStringLiteral("start/applyLed"), true).toBool()) {
         const QString lastRgb = msigcLedLastRgb(QString());
         if (!lastRgb.isEmpty()) {
-            msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("set"),
-                             QStringLiteral("--bus=superio"),
-                             QStringLiteral("--rgb=") + lastRgb,
-                             QStringLiteral("--mode=") + QString::number(msigcLedLastMode(0)),
-                             QStringLiteral("--allow-writes")});
+            const QString out = msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("set"),
+                                                 QStringLiteral("--bus=superio"),
+                                                 QStringLiteral("--rgb=") + lastRgb,
+                                                 QStringLiteral("--mode=") + QString::number(msigcLedLastMode(0)),
+                                                 QStringLiteral("--allow-writes")});
+            applyOutputs << out;
         }
     }
 
-    // Replay the last fan curve unless the user turned it off in Settings.
     if (store.value(QStringLiteral("start/applyFan"), true).toBool()) {
         const QString fanPoints = msigcFanLastPoints();
         if (!fanPoints.isEmpty()) {
-            msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("apply"),
-                             QStringLiteral("--custom-points=") + fanPoints,
-                             QStringLiteral("--allow-writes")});
+            const QString out = msigcRunSudoCli({QStringLiteral("fan"), QStringLiteral("apply"),
+                                                 QStringLiteral("--custom-points=") + fanPoints,
+                                                 QStringLiteral("--allow-writes")});
+            applyOutputs << out;
         }
     }
 
+    for (const QString &out : applyOutputs) {
+        if (msigcIsApplyFailure(out)) msigcLogStartupApplyFailure(out);
+    }
+    const bool showAfterApply = !serverReady
+                                || msigcShouldRevealWindow(hidden, applyOutputs);
+
     // Exit automation (each opt-in via Settings).
     QObject::connect(&app, &QApplication::aboutToQuit, [] {
-        QSettings s;
+        QSettings s = msigcAppSettings();
         if (s.value(QStringLiteral("exit/ledOff"), false).toBool()) {
             msigcRunSudoCli({QStringLiteral("led"), QStringLiteral("off"),
                              QStringLiteral("--bus=superio"), QStringLiteral("--allow-writes")});
@@ -83,6 +124,6 @@ int main(int argc, char **argv) {
         }
     });
 
-    window.show();
+    if (!hidden || showAfterApply) window.show();
     return app.exec();
 }

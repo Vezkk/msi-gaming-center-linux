@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-QT += testlib widgets
+QT += testlib widgets network
 CONFIG += c++17 warn_on
 QMAKE_CXXFLAGS += -Wall -Wextra -Wpedantic
 TARGET = tst_gui
@@ -14,6 +14,7 @@ HEADERS += \
     ../ledtab.h \
     ../mainwindow.h \
     ../settingstab.h \
+    ../startup.h \
     ../../sudohelper.h
 
 SOURCES += \
@@ -24,4 +25,5 @@ SOURCES += \
     ../ledtab.cpp \
     ../mainwindow.cpp \
     ../settingstab.cpp \
+    ../startup.cpp \
     ../../sudohelper.cpp

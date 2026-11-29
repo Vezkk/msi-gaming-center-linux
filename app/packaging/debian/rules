@@ -5,9 +5,7 @@
 override_dh_auto_build:
 	cd app && cargo build --release --locked
 	mkdir -p app/gui/build && cd app/gui/build && qmake6 ../msi-gc-gui.pro && $(MAKE)
-	cd app/tray && qmake6 msi-gc-tray.pro && $(MAKE)
 
 override_dh_auto_clean:
 	if [ -d app ]; then cd app && cargo clean; fi
 	rm -rf app/gui/build
-	if [ -f app/tray/Makefile ]; then $(MAKE) -C app/tray distclean; fi

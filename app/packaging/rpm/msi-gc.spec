@@ -22,14 +22,11 @@ cargo build --release --locked
 mkdir -p gui/build && cd gui/build
 qmake6 ../msi-gc-gui.pro
 %{__make} %{?_smp_mflags}
-cd ../../tray
-qmake6 msi-gc-tray.pro
-%{__make} %{?_smp_mflags}
-cd ../..
 
 %install
 mkdir -p %{buildroot}%{_bindir}
 mkdir -p %{buildroot}%{_datadir}/applications
+mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
 mkdir -p %{buildroot}%{_prefix}/lib/udev/rules.d
 mkdir -p %{buildroot}%{_datadir}/polkit-1/actions
 mkdir -p %{buildroot}%{_datadir}/polkit-1/rules.d
@@ -37,8 +34,8 @@ mkdir -p %{buildroot}%{_unitdir}
 
 install -m 0755 app/target/release/msi-gc %{buildroot}%{_bindir}/msi-gc
 install -m 0755 app/gui/build/msi-gc-gui %{buildroot}%{_bindir}/msi-gc-gui
-install -m 0755 app/tray/msi-gc-tray %{buildroot}%{_bindir}/msi-gc-tray
 install -m 0644 app/packaging/msi-gc.desktop %{buildroot}%{_datadir}/applications/
+install -m 0644 app/packaging/autostart/msi-gc.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/msi-gc.desktop
 install -m 0644 app/udev/90-msi-gc.rules %{buildroot}%{_prefix}/lib/udev/rules.d/
 install -m 0644 app/packaging/polkit/org.msi_gc.control-hardware.policy %{buildroot}%{_datadir}/polkit-1/actions/
 install -m 0644 app/packaging/polkit/50-msi-gc.rules %{buildroot}%{_datadir}/polkit-1/rules.d/
@@ -56,8 +53,10 @@ if [ $1 -eq 0 ]; then
 fi
 
 %files
-%{_bindir}/msi-gc*
+%{_bindir}/msi-gc
+%{_bindir}/msi-gc-gui
 %{_datadir}/applications/msi-gc.desktop
+%{_sysconfdir}/xdg/autostart/msi-gc.desktop
 %{_prefix}/lib/udev/rules.d/90-msi-gc.rules
 %{_datadir}/polkit-1/actions/org.msi_gc.control-hardware.policy
 %{_datadir}/polkit-1/rules.d/50-msi-gc.rules

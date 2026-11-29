@@ -2,16 +2,14 @@
 # run.sh — one-stop launcher for MSI Gaming Center Linux (dev machine).
 #
 # Builds whatever is missing or stale (CLI and GUI panel), then starts the
-# GUI for your desktop session. The tray is opt-in via --tray-only or --all.
+# GUI for your desktop session. There is no tray component.
 # Safe to re-run: running instances of its own binaries are replaced. It never
 # signals any other process.
 #
 #   ./run.sh                  launch GUI only (rebuild first when stale)
 #   ./run.sh --build          force a rebuild, then launch
 #   ./run.sh --gui-only       launch only the GUI panel
-#   ./run.sh --tray-only      launch only the tray (manual opt-in)
-#   ./run.sh --all            launch GUI + tray (manual opt-in)
-#   ./run.sh --stop           stop the GUI + tray
+#   ./run.sh --stop           stop the GUI
 #   ./run.sh --status         show what is running and where the logs are
 #   ./run.sh --cli <args...>  run the backend CLI, e.g. ./run.sh --cli led list
 #   ./run.sh --auth-setup     cache sudo credentials securely for local dev
@@ -24,14 +22,13 @@
 # (via scripts/dev-auth.sh and SUDO_ASKPASS), eliminating recurring password prompts
 # and bypassing redundant installation steps into /usr/bin/msi-gc.
 #
-# Component logs: ~/.cache/msi-gc/launch-gui.log and launch-tray.log
+# Component log: ~/.cache/msi-gc/launch-gui.log
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP="$ROOT/app"
 CLI_BIN="$APP/target/release/msi-gc"
 GUI_BIN="$APP/gui/build/msi-gc-gui"
-TRAY_BIN="$APP/tray/msi-gc-tray"
 LOG_DIR="${MSI_GC_LOG_DIR:-$HOME/.cache/msi-gc}"
 QMAKE="$(command -v qmake6 || command -v qmake || true)"
 DEV_AUTH="$ROOT/scripts/dev-auth.sh"
@@ -107,16 +104,6 @@ build_gui() {
 	build_quietly gui "$APP/gui/build" make -j "$(nproc)"
 }
 
-build_tray() {
-	[ -n "$QMAKE" ] || die "qmake/qmake6 not found — install qt6-base"
-	if [ ! -f "$APP/tray/Makefile" ]; then
-		msg "==> qmake (tray, first build)"
-		build_quietly tray-qmake "$APP/tray" "$QMAKE" msi-gc-tray.pro
-	fi
-	msg "==> make (msi-gc-tray)"
-	build_quietly tray "$APP/tray" make -j "$(nproc)"
-}
-
 # PIDs whose executable path is exactly $1 (read from /proc, nothing else).
 pids_of() {
 	local pid exe
@@ -186,7 +173,7 @@ ensure_auth() {
 		fi
 		if [ -t 0 ]; then
 			msg "==> Local dev authorization is not configured."
-			msg "    Caching credentials once will enable promptless writes across GUI, tray, and CLI."
+			msg "    Caching credentials once will enable promptless writes across GUI and CLI."
 			"$DEV_AUTH" --setup || true
 		fi
 	fi
@@ -207,7 +194,6 @@ status_mode() {
 		msg "  log: $LOG_DIR/launch-$label.log"
 	}
 	show_component "$GUI_BIN" gui
-	show_component "$TRAY_BIN" tray
 	sudo_hint
 }
 
@@ -242,8 +228,6 @@ while [ $# -gt 0 ]; do
 		--stop) MODE=stop ;;
 		--status) MODE=status ;;
 		--gui-only) MODE=gui ;;
-		--tray-only) MODE=tray ;;
-		--all) MODE=both ;;
 		--auth-setup)
 			"$DEV_AUTH" --setup
 			exit 0
@@ -265,29 +249,20 @@ done
 case "$MODE" in
 	stop)
 		stop_it "$GUI_BIN" gui
-		stop_it "$TRAY_BIN" tray
 		;;
 	status)
 		status_mode
 		;;
-	gui | tray | both)
+	gui)
 		mkdir -p "$LOG_DIR"
 		ensure_auth
 		if [ "$BUILD" = 1 ] || is_stale "$CLI_BIN" "$APP/crates" "$APP/Cargo.toml" "$APP/Cargo.lock"; then
 			build_cli
 		fi
-		if [ "$MODE" != tray ] && { [ "$BUILD" = 1 ] || is_stale "$GUI_BIN" "$APP/gui" "$APP/sudohelper.h"; }; then
+		if [ "$BUILD" = 1 ] || is_stale "$GUI_BIN" "$APP/gui" "$APP/sudohelper.h"; then
 			build_gui
 		fi
-		if [ "$MODE" != gui ] && { [ "$BUILD" = 1 ] || is_stale "$TRAY_BIN" "$APP/tray/main.cpp" "$APP/tray/msi-gc-tray.pro" "$APP/sudohelper.h"; }; then
-			build_tray
-		fi
-		if [ "$MODE" != tray ]; then
-			launch_one "$GUI_BIN" gui
-		fi
-		if [ "$MODE" != gui ]; then
-			launch_one "$TRAY_BIN" tray
-		fi
+		launch_one "$GUI_BIN" gui
 		sudo_hint
 		;;
 esac

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=MSI Gaming Center (Linux)
+Comment=Control LEDs and fan curves on MSI gaming PCs (native Linux port)
+Exec=/usr/bin/msi-gc-gui --start-hidden
+TryExec=/usr/bin/msi-gc-gui
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

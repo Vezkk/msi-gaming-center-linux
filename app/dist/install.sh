@@ -11,7 +11,8 @@
 #   2. Installs wrapper scripts in /usr/local/bin (sets MSI_GC_BIN for the GUI)
 #   3. Installs the NOPASSWD sudoers rule so the GUI can elevate per-command
 #   4. Installs the udev rule for HID LED-bar boards (not the B908 Super-IO)
-#   5. Installs the .desktop file and icon so the app appears in your menu
+#   5. Installs the .desktop file so the app appears in your menu
+#   6. Installs an XDG autostart entry so the panel starts hidden at login
 #
 # Safety: the GUI itself never runs as root. Only individual write commands
 # are elevated via `sudo -n`, guarded by the backend WriteGate (root +
@@ -27,10 +28,12 @@ CLI_BIN="$PROJECT_ROOT/target/release/msi-gc"
 GUI_BIN="$PROJECT_ROOT/gui/build/msi-gc-gui"
 UDEV_RULE="$PROJECT_ROOT/udev/90-msi-gc.rules"
 DESKTOP_FILE="$DIST_DIR/msi-gc.desktop"
+AUTOSTART_FILE="$PROJECT_ROOT/packaging/autostart/msi-gc.desktop"
 
 SUDOERS_DIR="/etc/sudoers.d"
 UDEV_DIR="/etc/udev/rules.d"
 DESKTOP_DIR="/usr/share/applications"
+AUTOSTART_DIR="/etc/xdg/autostart"
 WRAPPER_DIR="/usr/local/bin"
 
 echo "== msi-gc-gui installer =="
@@ -130,6 +133,16 @@ else
   echo "-> skipping .desktop (not found at $DESKTOP_FILE)"
 fi
 
+# ---- 6. login autostart entry ----
+if [[ -f "$AUTOSTART_FILE" ]]; then
+  echo "-> installing login autostart entry to $AUTOSTART_DIR"
+  install -d -m 0755 "$AUTOSTART_DIR"
+  sed "s|/usr/bin/msi-gc-gui|$WRAPPER_DIR/msi-gc-gui|g" "$AUTOSTART_FILE" > "$AUTOSTART_DIR/msi-gc.desktop"
+  chmod 0644 "$AUTOSTART_DIR/msi-gc.desktop"
+else
+  echo "-> skipping autostart entry (not found at $AUTOSTART_FILE)"
+fi
+
 echo ""
 echo "== Install complete =="
 echo "Launch:  msi-gc-gui   (from your menu or terminal)"
@@ -137,4 +150,4 @@ echo "CLI:     msi-gc       (reads: no sudo; writes: sudo msi-gc ...)"
 echo "Uninstall: sudo rm -rf $PREFIX/bin/msi-gc $PREFIX/bin/msi-gc-gui"
 echo "           sudo rm -f $WRAPPER_DIR/msi-gc-gui $WRAPPER_DIR/msi-gc"
 echo "           sudo rm -f $SUDOERS_DIR/msi-gc $UDEV_DIR/90-msi-gc.rules"
-echo "           sudo rm -f $DESKTOP_DIR/msi-gc.desktop"
+echo "           sudo rm -f $DESKTOP_DIR/msi-gc.desktop $AUTOSTART_DIR/msi-gc.desktop"

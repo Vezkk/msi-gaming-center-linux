@@ -61,6 +61,22 @@ void msigcLog(const char *what, const QString &detail) {
              detail.isEmpty() ? "(none)" : detail.toUtf8().constData());
 }
 
+bool msigcLogStartupApplyFailure(const QString &output) {
+    const QByteArray cacheEnv = qgetenv("XDG_CACHE_HOME");
+    const QString cache = cacheEnv.isEmpty()
+                              ? QDir::homePath() + QStringLiteral("/.cache")
+                              : QString::fromLocal8Bit(cacheEnv);
+    const QString dir = cache + QStringLiteral("/msi-gc");
+    if (!QDir().mkpath(dir)) return false;
+    QFile f(dir + QStringLiteral("/startup-apply.log"));
+    if (!f.open(QIODevice::Append | QIODevice::Text)) return false;
+    const QString line = QStringLiteral("[%1] %2\n")
+                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")),
+                                  output.trimmed());
+    f.write(line.toUtf8());
+    return true;
+}
+
 QString msigcCliPath() {
     if (const char *env = std::getenv("MSI_GC_BIN"); env && env[0] != '\0') {
         return QString::fromLocal8Bit(env);
@@ -70,6 +86,41 @@ QString msigcCliPath() {
 
 QSettings msigcSharedLedSettings() {
     return QSettings(QStringLiteral("msi-gc-linux"), QStringLiteral("msi-gc"));
+}
+
+QSettings msigcAppSettings() {
+    return QSettings(QStringLiteral("msi-gc-linux"), QStringLiteral("msi-gc"));
+}
+
+void msigcMigrateLegacySettings() {
+    QSettings unified = msigcAppSettings();
+    if (unified.contains(QStringLiteral("general/configVersion"))) return;
+
+    static const char *const scalarKeys[] = {
+        "logs/enabled", "exit/ledOff", "exit/restoreFans",
+        "start/applyLed", "start/applyFan", "led/lastRgb", "led/lastMode"
+    };
+    QSettings legacyGui(QStringLiteral("msi-gc-linux"),
+                        QStringLiteral("MSI Gaming Center (Linux)"));
+    for (const char *key : scalarKeys) {
+        const QString k = QString::fromLatin1(key);
+        if (!unified.contains(k) && legacyGui.contains(k))
+            unified.setValue(k, legacyGui.value(k));
+    }
+    const QString favPrefix = QStringLiteral("led/fav/");
+    const QStringList legacyKeys = legacyGui.allKeys();
+    for (const QString &k : legacyKeys) {
+        if (k.startsWith(favPrefix) && !unified.contains(k))
+            unified.setValue(k, legacyGui.value(k));
+    }
+
+    QSettings legacyTray(QStringLiteral("msi-gc-linux"), QStringLiteral("msi-gc-tray"));
+    const QString rgbOn = QStringLiteral("led/rgbOn");
+    if (!unified.contains(rgbOn) && legacyTray.contains(QStringLiteral("tray/lightsOn")))
+        unified.setValue(rgbOn, legacyTray.value(QStringLiteral("tray/lightsOn")));
+
+    unified.setValue(QStringLiteral("general/configVersion"), 1);
+    unified.sync();
 }
 
 QString msigcNormalizeLedRgb(const QString &v) {

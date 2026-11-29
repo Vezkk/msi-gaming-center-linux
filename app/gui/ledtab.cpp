@@ -825,7 +825,7 @@ QString LedTab::applyNow(const QColor &c, int mode, bool force) {
 }
 
 void LedTab::loadFavorites() {
-    QSettings s;
+    QSettings s = msigcAppSettings();
     int count = s.value(QStringLiteral("led/fav/count"), 0).toInt();
     count = qBound(0, count, 10);
     for (int i = 0; i < count; ++i) {
@@ -838,7 +838,7 @@ void LedTab::loadFavorites() {
 }
 
 void LedTab::saveFavorites() {
-    QSettings s;
+    QSettings s = msigcAppSettings();
     int count = 0;
     for (int i = 0; i < 10; ++i)
         if (m_favs[i].used) ++count;

@@ -46,12 +46,6 @@ jobs:
           qmake6 ../msi-gc-gui.pro
           make -j$(nproc)
 
-      - name: Build C++ Qt Tray
-        run: |
-          cd app/tray
-          qmake6 msi-gc-tray.pro
-          make -j$(nproc)
-
       - name: Run C++ QTest Suite
         run: |
           cd app/gui/tests

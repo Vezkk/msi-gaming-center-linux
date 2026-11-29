@@ -7,6 +7,8 @@
 #include <QGroupBox>
 #include <QMessageBox>
 #include <QLabel>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -22,6 +24,7 @@
 #include "../ledtab.h"
 #include "../mainwindow.h"
 #include "../settingstab.h"
+#include "../startup.h"
 #include "../toggleswitch.h"
 #include "../../sudohelper.h"
 
@@ -236,6 +239,119 @@ private slots:
     void cleanupTestCase() {
         if (m_oldConfigHome.isEmpty()) qunsetenv("XDG_CONFIG_HOME");
         else qputenv("XDG_CONFIG_HOME", m_oldConfigHome);
+    }
+
+    void testConfigMigration() {
+        QSettings legacy(QStringLiteral("msi-gc-linux"),
+                         QStringLiteral("MSI Gaming Center (Linux)"));
+        legacy.setValue(QStringLiteral("logs/enabled"), true);
+        legacy.setValue(QStringLiteral("start/applyFan"), false);
+        legacy.setValue(QStringLiteral("led/fav/count"), 1);
+        legacy.setValue(QStringLiteral("led/fav/0/name"), QStringLiteral("Favorite 1"));
+        legacy.setValue(QStringLiteral("led/fav/0/color"), QStringLiteral("#ffff00"));
+        legacy.setValue(QStringLiteral("led/lastRgb"), QStringLiteral("#ff0000"));
+        legacy.sync();
+
+        msigcMigrateLegacySettings();
+
+        QSettings unified = msigcAppSettings();
+        QVERIFY(unified.value(QStringLiteral("logs/enabled")).toBool());
+        QVERIFY(!unified.value(QStringLiteral("start/applyFan")).toBool());
+        QCOMPARE(unified.value(QStringLiteral("led/fav/count")).toInt(), 1);
+        QCOMPARE(unified.value(QStringLiteral("led/fav/0/name")).toString(),
+                 QStringLiteral("Favorite 1"));
+        QCOMPARE(unified.value(QStringLiteral("led/fav/0/color")).toString(),
+                 QStringLiteral("#ffff00"));
+        QCOMPARE(unified.value(QStringLiteral("led/lastRgb")).toString(),
+                 QStringLiteral("#ff0000"));
+        QCOMPARE(unified.value(QStringLiteral("general/configVersion")).toInt(), 1);
+
+        unified.setValue(QStringLiteral("start/applyFan"), true);
+        unified.sync();
+        msigcMigrateLegacySettings();
+        QVERIFY(msigcAppSettings().value(QStringLiteral("start/applyFan")).toBool());
+        QVERIFY(QFile::exists(legacy.fileName()));
+    }
+
+    void testHiddenStartFlag() {
+        QVERIFY(msigcStartHiddenRequested({QStringLiteral("msi-gc-gui"),
+                                           QStringLiteral("--start-hidden")}));
+        QVERIFY(!msigcStartHiddenRequested({QStringLiteral("msi-gc-gui")}));
+        QVERIFY(!msigcStartHiddenRequested({QStringLiteral("msi-gc-gui"),
+                                            QStringLiteral("--smoke")}));
+    }
+
+    void testStartupSocketName() {
+        const QString name = msigcStartupSocketName();
+        QVERIFY(!name.isEmpty());
+#ifdef Q_OS_UNIX
+        QVERIFY(name.startsWith(QStringLiteral("msi-gc-gui-")));
+#else
+        QCOMPARE(name, QStringLiteral("msi-gc-gui"));
+#endif
+    }
+
+    void testNotifyRunningInstance() {
+        const QString name = msigcStartupSocketName() + QStringLiteral("-test");
+        QLocalServer server;
+        QLocalServer::removeServer(name);
+        QVERIFY(server.listen(name));
+        QSignalSpy connections(&server, &QLocalServer::newConnection);
+        QVERIFY(connections.isValid());
+
+        QVERIFY(msigcNotifyRunningInstance(name));
+        QTRY_COMPARE(connections.count(), 1);
+        while (QLocalSocket *client = server.nextPendingConnection()) {
+            client->deleteLater();
+        }
+        QVERIFY(!msigcNotifyRunningInstance(name + QStringLiteral("-absent")));
+    }
+
+    void testWindowRevealDecision() {
+        QVERIFY(msigcIsApplyFailure(QStringLiteral("error: denied")));
+        QVERIFY(!msigcIsApplyFailure(QStringLiteral("apply ok")));
+        QVERIFY(!msigcShouldRevealWindow(true, {QStringLiteral("apply ok")}));
+        QVERIFY(msigcShouldRevealWindow(true, {QStringLiteral("error: denied")}));
+        QVERIFY(msigcShouldRevealWindow(false, {QStringLiteral("apply ok")}));
+    }
+
+    void testUnifiedConfigKeys() {
+        {
+            QSettings s = msigcAppSettings();
+            s.setValue(QStringLiteral("logs/enabled"), true);
+            s.setValue(QStringLiteral("start/applyFan"), false);
+            s.sync();
+        }
+        SettingsTab tab;
+        QCheckBox *logs = nullptr;
+        for (QCheckBox *box : tab.findChildren<QCheckBox *>()) {
+            if (box->text().contains(QStringLiteral("Enable logs"))) logs = box;
+        }
+        QVERIFY(logs != nullptr);
+        QVERIFY(logs->isChecked());
+        auto *fanBox = tab.findChild<QCheckBox *>(QStringLiteral("applyFanOnStart"));
+        QVERIFY(fanBox != nullptr);
+        QVERIFY(!fanBox->isChecked());
+
+        MainWindow w;
+        QVERIFY(w.fanTab()->findChild<QPlainTextEdit *>() != nullptr);
+    }
+
+    void testStartupApplyFailureLogging() {
+        const QByteArray oldCache = qgetenv("XDG_CACHE_HOME");
+        const QString cacheDir = m_configDir->path() + QStringLiteral("/cache");
+        qputenv("XDG_CACHE_HOME", cacheDir.toUtf8());
+        const QString logPath = cacheDir + QStringLiteral("/msi-gc/startup-apply.log");
+        QFile::remove(logPath);
+
+        QVERIFY(msigcLogStartupApplyFailure(QStringLiteral("error: denied")));
+        QVERIFY(QFile::exists(logPath));
+        QFile log(logPath);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(log.readAll().contains("error: denied"));
+
+        if (oldCache.isEmpty()) qunsetenv("XDG_CACHE_HOME");
+        else qputenv("XDG_CACHE_HOME", oldCache);
     }
 
     // --- ToggleSwitch Tests ---
@@ -876,7 +992,7 @@ private slots:
     }
 
     void testFanReplaySettingDefaultAndToggle() {
-        QSettings s;
+        QSettings s = msigcAppSettings();
         const QVariant orig = s.value(QStringLiteral("start/applyFan"));
         s.remove(QStringLiteral("start/applyFan"));
         {
@@ -942,7 +1058,7 @@ private slots:
     }
 
     void testMainWindowLogToggleReachesLazyLedTab() {
-        QSettings s;
+        QSettings s = msigcAppSettings();
         const QVariant orig = s.value(QStringLiteral("logs/enabled"));
         s.setValue(QStringLiteral("logs/enabled"), false);
         {

@@ -48,15 +48,12 @@ step "Gate 3: Running all Rust unit & integration tests (cargo test --workspace)
 (cd "$APP" && cargo test --workspace) || fail "Cargo tests failed!"
 pass "All Rust workspace unit and integration tests passed."
 
-step "Gate 4: Verifying C++ Qt GUI and Tray builds..."
+step "Gate 4: Verifying C++ Qt GUI build..."
 [ -n "$QMAKE" ] || fail "qmake/qmake6 not found on system."
 
 mkdir -p "$APP/gui/build"
 (cd "$APP/gui/build" && "$QMAKE" ../msi-gc-gui.pro && make -j"$(nproc)") || fail "Qt GUI build failed!"
 pass "Qt GUI built cleanly."
-
-(cd "$APP/tray" && "$QMAKE" msi-gc-tray.pro && make -j"$(nproc)") || fail "Qt Tray build failed!"
-pass "Qt Tray built cleanly."
 
 step "Gate 5: Running C++ QTest unit test suite..."
 mkdir -p "$APP/gui/tests"

@@ -11,12 +11,12 @@
 #include "../sudohelper.h"
 
 static void setSetting(const QString &key, const QVariant &value) {
-    QSettings s;
+    QSettings s = msigcAppSettings();
     s.setValue(key, value);
 }
 
 SettingsTab::SettingsTab(QWidget *parent) : QWidget(parent) {
-    QSettings s;
+    QSettings s = msigcAppSettings();
     auto *layout = new QVBoxLayout(this);
 
     auto *logGroup = new QGroupBox(tr("Logs"), this);
@@ -53,7 +53,7 @@ SettingsTab::SettingsTab(QWidget *parent) : QWidget(parent) {
     // Set state before connecting (same ordering rule as above).
     m_ledOffOnExit->setChecked(s.value(QStringLiteral("exit/ledOff"), false).toBool());
     m_restoreFans->setChecked(s.value(QStringLiteral("exit/restoreFans"), false).toBool());
-    m_applyOnStart->setChecked(s.value(QStringLiteral("start/applyLed"), false).toBool());
+    m_applyOnStart->setChecked(s.value(QStringLiteral("start/applyLed"), true).toBool());
     connect(m_ledOffOnExit, &QCheckBox::toggled, this,
             [](bool v) { setSetting(QStringLiteral("exit/ledOff"), v); });
     connect(m_restoreFans, &QCheckBox::toggled, this,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-QT += widgets
+QT += widgets network
 CONFIG += c++17 warn_on
 QMAKE_CXXFLAGS += -Wall -Wextra -Wpedantic
 TARGET = msi-gc-gui
@@ -11,6 +11,7 @@ HEADERS += \
     ledtab.h \
     fantab.h \
     settingstab.h \
+    startup.h \
     mainwindow.h \
     ../sudohelper.h
 
@@ -21,5 +22,6 @@ SOURCES += \
     ledtab.cpp \
     fantab.cpp \
     settingstab.cpp \
+    startup.cpp \
     mainwindow.cpp \
     ../sudohelper.cpp

@@ -94,9 +94,8 @@ sudo ./target/debug/msi-gc fan apply --knob=Gaming --allow-writes
 
 One-liner from the repo root (builds what is stale, starts the panel only,
 replaces old instances; `./run.sh --help` for options, `--status`, `--stop`,
-`--verbose`, and a `./run.sh --cli …` backend passthrough). The tray stays in
-the tree but no longer starts by default: use `./run.sh --tray-only` or
-`./run.sh --all` to launch it manually:
+`--verbose`, and a `./run.sh --cli …` backend passthrough). There is no tray
+component:
 
 ```
 ./run.sh
@@ -129,8 +128,8 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
   - *Turn LEDs off when the app closes* → `pkexec msi-gc led off` on quit.
   - *Restore BIOS fan curves when the app closes* → `pkexec msi-gc fan
     restore` on quit (uses the snapshot a previous root Fan Apply wrote).
-  - *Re-apply last LED color/effect at launch* → replays the last verified
-    Super-IO Apply at GUI start.
+  - *Re-apply last LED color/effect at launch* (on by default) → replays the
+    last verified Super-IO Apply at GUI start.
   - *Re-apply last fan curve at launch* (on by default) → replays the saved
     curve with `msi-gc fan apply --allow-writes` at GUI start. Curve points are
     stored in `~/.config/msi-gc-linux/msi-gc.conf` under `fan/lastPoints`; the
@@ -138,4 +137,14 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
     If *Restore BIOS fan curves when the app closes* is also on, the close
     action restores BIOS curves and the saved curve is reapplied at next launch.
   - Read-only block: backend CLI path, write-gate rule, Polkit rule, fan
-    snapshot path. State lives in `~/.config/msi-gc-linux/…​.ini`.
+    snapshot path. All user settings live in one file:
+    `~/.config/msi-gc-linux/msi-gc.conf`. Legacy files are migrated once and
+    left in place.
+
+Packages install `/etc/xdg/autostart/msi-gc.desktop`, so the panel starts
+hidden at login and replays the saved LED and fan settings. No window or
+status icon appears. Launch the desktop entry again to bring back the running
+window. To disable automatic startup, create
+`~/.config/autostart/msi-gc.desktop` containing `[Desktop Entry]` and
+`Hidden=true`. A failed startup apply is logged to
+`~/.cache/msi-gc/startup-apply.log` and the window is shown once.

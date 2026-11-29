@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d)"
-trap 'kill "${GUI_PID:-}" "${TRAY_PID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+trap 'kill "${GUI_PID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$*"; }
@@ -13,21 +13,18 @@ pass() { printf 'PASS: %s\n' "$*"; }
 make_tree() {
     rm -rf "$TMP/app" "$TMP/cargo.log"
     mkdir -p "$TMP/app/target/release" "$TMP/app/crates/core/src" \
-             "$TMP/app/gui/build" "$TMP/app/tray" "$TMP/bin"
+             "$TMP/app/gui/build" "$TMP/bin"
 
     printf '%s\n' '#!/usr/bin/bash' 'printf "fake-cli %s\\n" "$*"' > "$TMP/app/target/release/msi-gc"
     printf '%s\n' '#!/usr/bin/bash' 'exec sleep 60' > "$TMP/app/gui/build/msi-gc-gui"
-    printf '%s\n' '#!/usr/bin/bash' 'exec sleep 60' > "$TMP/app/tray/msi-gc-tray"
     chmod +x "$TMP/app/target/release/msi-gc" \
-             "$TMP/app/gui/build/msi-gc-gui" "$TMP/app/tray/msi-gc-tray"
+             "$TMP/app/gui/build/msi-gc-gui"
 
     printf '%s\n' 'source' > "$TMP/app/crates/core/src/lib.rs"
     printf '%s\n' '[package]' > "$TMP/app/Cargo.toml"
     printf '%s\n' '{}' > "$TMP/app/Cargo.lock"
     printf '%s\n' 'source' > "$TMP/app/gui/main.cpp"
     printf '%s\n' 'TEMPLATE = app' > "$TMP/app/gui/msi-gc-gui.pro"
-    printf '%s\n' 'source' > "$TMP/app/tray/main.cpp"
-    printf '%s\n' 'TEMPLATE = app' > "$TMP/app/tray/msi-gc-tray.pro"
     cp "$ROOT/run.sh" "$TMP/run.sh"
 
     for cmd in find pgrep readlink nohup tail sleep sed dirname basename mkdir chmod touch ln cp; do
@@ -35,8 +32,7 @@ make_tree() {
         [ -n "$tool_src" ] && ln -sf "$tool_src" "$TMP/bin/$cmd"
     done
     touch -d '2020-01-01' "$TMP/app/crates/core/src/lib.rs" "$TMP/app/Cargo.toml" \
-          "$TMP/app/Cargo.lock" "$TMP/app/gui/main.cpp" "$TMP/app/gui/msi-gc-gui.pro" \
-          "$TMP/app/tray/main.cpp" "$TMP/app/tray/msi-gc-tray.pro"
+          "$TMP/app/Cargo.lock" "$TMP/app/gui/main.cpp" "$TMP/app/gui/msi-gc-gui.pro"
 }
 
 run_launcher() {
@@ -100,59 +96,33 @@ case "$out" in
 esac
 pass "missing CLI with no cargo fails clearly"
 
-# --- Case 5: default launch starts GUI only, never builds or starts tray ---
+# --- Case 5: default launch starts GUI only ---
 make_tree
-touch "$TMP/app/tray/main.cpp"
 out="$(run_launcher)" || fail "default launch exited nonzero: $out"
 GUI_PID="$(printf '%s\n' "$out" | sed -n 's/.*gui: started (pid \([0-9]*\)).*/\1/p')"
 [ -n "$GUI_PID" ] || fail "GUI did not start: $out"
-case "$out" in
-    *"tray: started"*) fail "default launch started tray: $out" ;;
-esac
-case "$out" in
-    *"qmake (tray"*|*"make (msi-gc-tray"*) fail "default launch built tray: $out" ;;
-esac
 kill "$GUI_PID" 2>/dev/null || true
 wait "$GUI_PID" 2>/dev/null || true
 GUI_PID=""
-pass "default launch starts GUI only and skips tray"
+pass "default launch starts GUI only"
 
-# --- Case 6: --tray-only still starts tray without GUI ---
-make_tree
-touch "$TMP/app/gui/main.cpp"
-out="$(run_launcher --tray-only)" || fail "--tray-only exited nonzero: $out"
-TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
-[ -n "$TRAY_PID" ] || fail "tray did not start: $out"
-case "$out" in
-    *"gui: started"*) fail "--tray-only started GUI: $out" ;;
-esac
-case "$out" in
-    *"qmake (gui"*|*"make (msi-gc-gui"*) fail "--tray-only built GUI: $out" ;;
-esac
-kill "$TRAY_PID" 2>/dev/null || true
-wait "$TRAY_PID" 2>/dev/null || true
-TRAY_PID=""
-pass "--tray-only starts tray only and skips GUI"
+# --- Case 6: removed tray flags are rejected ---
+for flag in --tray-only --all; do
+    make_tree
+    if out="$(run_launcher "$flag" 2>&1)"; then
+        fail "$flag should be rejected: $out"
+    fi
+    case "$out" in
+        *"unknown option: $flag"*) : ;;
+        *) fail "expected unknown-option error for $flag, got: $out" ;;
+    esac
+done
+pass "removed tray flags are rejected"
 
-# --- Case 7: --stop still stops tray instances ---
+# --- Case 7: --stop is accepted with no tray component ---
 make_tree
-# stop_it matches /proc/<pid>/exe, so this case needs a real ELF, not a script.
-printf '%s\n' '#include <unistd.h>' 'int main(void) { for (;;) pause(); }' \
-    > "$TMP/tray_idle.c"
-/usr/bin/cc "$TMP/tray_idle.c" -o "$TMP/app/tray/msi-gc-tray"
-out="$(run_launcher --tray-only)" || fail "--tray-only setup failed: $out"
-TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
-[ -n "$TRAY_PID" ] || fail "tray did not start for stop test: $out"
 out="$(run_launcher --stop)" || fail "--stop exited nonzero: $out"
-case "$out" in
-    *"tray: stopped"*) : ;;
-    *) fail "expected --stop to report tray stopped, got: $out" ;;
-esac
-if kill -0 "$TRAY_PID" 2>/dev/null; then
-    fail "--stop left tray running (pid $TRAY_PID)"
-fi
-TRAY_PID=""
-pass "--stop stops tray instances"
+pass "--stop works without a tray component"
 
 # --- Case 8: --help shows all launcher options ---
 make_tree
@@ -175,20 +145,6 @@ for src in mainwindow.cpp mainwindow.h; do
     esac
 done
 pass "GUI staleness includes MainWindow sources"
-
-# --- Case 10: --all starts both GUI and tray ---
-make_tree
-out="$(run_launcher --all)" || fail "--all exited nonzero: $out"
-GUI_PID="$(printf '%s\n' "$out" | sed -n 's/.*gui: started (pid \([0-9]*\)).*/\1/p')"
-TRAY_PID="$(printf '%s\n' "$out" | sed -n 's/.*tray: started (pid \([0-9]*\)).*/\1/p')"
-[ -n "$GUI_PID" ] || fail "--all did not start GUI: $out"
-[ -n "$TRAY_PID" ] || fail "--all did not start tray: $out"
-kill "$GUI_PID" "$TRAY_PID" 2>/dev/null || true
-wait "$GUI_PID" 2>/dev/null || true
-wait "$TRAY_PID" 2>/dev/null || true
-GUI_PID=""
-TRAY_PID=""
-pass "--all starts both GUI and tray"
 
 # --- Case 11: GUI staleness includes all GUI sources ---
 for src in fantab.cpp ledtab.cpp settingstab.cpp fancurvewidget.cpp toggleswitch.cpp; do

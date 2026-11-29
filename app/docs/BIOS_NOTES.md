@@ -5,19 +5,19 @@ outside this repository. These are behaviors the Linux port deliberately
 does **not** replicate — read before expecting the vendor app's persistence
 semantics.
 
-## Settings persist in user config, but not before login
+## Settings persist in user config, restored at login
 
 - On Windows the vendor stack round-trips LED settings through the registry
   (`Software\MSI\WMIHookBtnFn\LEDBar`) and fan curves through registry + XML
   (`WriteCurrentModelFanConfigToXml`).
-- On Linux the last LED state and fan curve live in
-  `~/.config/msi-gc-linux/msi-gc.conf`. The GUI replays them when it starts.
-  That is application startup, not boot: nothing reapplies them before login.
+- On Linux all user settings live in `~/.config/msi-gc-linux/msi-gc.conf`.
+  Packaged installs register an XDG autostart entry, so the GUI replays the
+  LED state and fan curve at login with no window shown.
 - `msi-gc fan restore` restores a BIOS Smart Fan snapshot taken by an earlier
   `fan apply`. `app/packaging/systemd/msi-gc-restore.service` runs it at boot
-  only when that snapshot exists.
-- For boot-time curves, add an autostart entry that launches the GUI or runs
-  `msi-gc fan apply --allow-writes`.
+  only when that snapshot exists. It is separate from the user settings.
+- Nothing writes user settings before login. A graphical session must exist
+  for the panel and its windowless background replay to run.
 
 ## Sleep (S3): firmware wins
 

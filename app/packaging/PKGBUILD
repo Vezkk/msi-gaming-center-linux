@@ -32,11 +32,6 @@ build() {
   make
   cd ../..
 
-  # Qt6 tray widget (in-source -> tray/msi-gc-tray)
-  cd tray
-  qmake6 msi-gc-tray.pro
-  make
-  cd ..
 }
 
 package() {
@@ -45,10 +40,10 @@ package() {
   # --- Binaries ---
   install -Dm 0755 target/release/msi-gc -t "$pkgdir/usr/bin"
   install -Dm 0755 gui/build/msi-gc-gui -t "$pkgdir/usr/bin"
-  install -Dm 0755 tray/msi-gc-tray -t "$pkgdir/usr/bin"
 
-  # --- Desktop entry (app menu) ---
+  # --- Desktop entry (app menu) and login autostart entry ---
   install -Dm 0644 packaging/msi-gc.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm 0644 packaging/autostart/msi-gc.desktop "$pkgdir/etc/xdg/autostart/msi-gc.desktop"
 
   # --- Udev rules (HID LED-bar boards; B908 uses Super-IO) ---
   install -Dm 0644 udev/90-msi-gc.rules -t "$pkgdir/usr/lib/udev/rules.d"
