@@ -60,4 +60,5 @@ msiled_*.json
 
 # Local plan-execution scratch
 .superpowers/
+.worktrees/
 
