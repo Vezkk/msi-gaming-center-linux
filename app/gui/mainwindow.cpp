@@ -10,7 +10,7 @@
 #include <QWidget>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("MSI Gaming Center (Linux) — v1"));
+    setWindowTitle(QStringLiteral("MSI Gaming Center Linux"));
 
     m_tabs = new QTabWidget(this);
 
