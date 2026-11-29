@@ -1,0 +1,274 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify release tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Compare tag version with Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          CARGO_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/crates/cli/Cargo.toml | head -n 1)"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "tag version: $VERSION"
+          echo "cargo version: $CARGO_VERSION"
+          [ -n "$VERSION" ] || { echo "empty version in tag" >&2; exit 1; }
+          [ -n "$CARGO_VERSION" ] || { echo "could not read version from app/crates/cli/Cargo.toml" >&2; exit 1; }
+          [ "$VERSION" = "$CARGO_VERSION" ] || {
+            echo "tag version $VERSION does not match Cargo version $CARGO_VERSION" >&2
+            exit 1
+          }
+
+  arch:
+    name: Arch package
+    needs: verify
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Derive release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ -n "$VERSION" ] || { echo "empty version in tag" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm rust cargo qt6-base qt6-tools polkit sudo
+
+      - name: Build CLI and GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/app"
+          cargo build --release --locked
+          rm -rf "$GITHUB_WORKSPACE/app/gui/build"
+          mkdir -p "$GITHUB_WORKSPACE/app/gui/build"
+          cd "$GITHUB_WORKSPACE/app/gui/build"
+          qmake6 ../msi-gc-gui.pro
+          make -j"$(nproc)"
+
+      - name: Stage payload and create tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$GITHUB_WORKSPACE/release-work"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          "$GITHUB_WORKSPACE/scripts/package-stage.sh" "$VERSION" "$WORK/stage"
+          mv "$WORK/stage" "$WORK/msi-gc-$VERSION-x86_64"
+          tar -czf "$WORK/msi-gc-$VERSION-x86_64.tar.gz" -C "$WORK" "msi-gc-$VERSION-x86_64"
+
+      - name: Build Arch package with temporary PKGBUILD
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$GITHUB_WORKSPACE/release-work"
+          SHA256="$(sha256sum "$WORK/msi-gc-$VERSION-x86_64.tar.gz" | awk '{print $1}')"
+          sed "s/__RELEASE_SHA256__/$SHA256/" "$GITHUB_WORKSPACE/app/packaging/PKGBUILD" > "$WORK/PKGBUILD"
+          cp "$GITHUB_WORKSPACE/app/packaging/msi-gc.install" "$WORK/msi-gc.install"
+          useradd -m -U builder
+          chown -R builder:builder "$WORK"
+          cd "$WORK"
+          sudo -u builder makepkg -f --nodeps
+          pacman -Qlp "$WORK"/msi-gc-*.pkg.tar.zst
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-package
+          path: release-work/msi-gc-*.pkg.tar.zst
+          if-no-files-found: error
+
+  deb:
+    name: Debian package
+    needs: verify
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Derive release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ -n "$VERSION" ] || { echo "empty version in tag" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cargo rustc qt6-base-dev qt6-base-dev-tools debhelper fakeroot dpkg-dev
+
+      - name: Build CLI and GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/app"
+          cargo build --release --locked
+          rm -rf "$GITHUB_WORKSPACE/app/gui/build"
+          mkdir -p "$GITHUB_WORKSPACE/app/gui/build"
+          cd "$GITHUB_WORKSPACE/app/gui/build"
+          qmake6 ../msi-gc-gui.pro
+          make -j"$(nproc)"
+
+      - name: Build Debian package from staging source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="/tmp/msi-gc-$VERSION"
+          rm -rf "$SRC"
+          mkdir -p "$SRC"
+          cp -a "$GITHUB_WORKSPACE/." "$SRC/"
+          rm -rf "$SRC/.git"
+          cp -a "$GITHUB_WORKSPACE/app/packaging/debian" "$SRC/debian"
+          cd "$SRC"
+          dpkg-buildpackage -b -us -uc
+
+      - name: Install and smoke test Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/msi-gc_*.deb
+          msi-gc --help
+          msi-gc fan-curves
+          msi-gc profiles
+          msi-gc games
+          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v7
+        with:
+          name: deb-package
+          path: /tmp/msi-gc_*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: RPM package
+    needs: verify
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Derive release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ -n "$VERSION" ] || { echo "empty version in tag" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf install -y cargo rust qt6-qtbase-devel qt6-qttools-devel rpm-build systemd-rpm-macros make gcc gcc-c++
+
+      - name: Build CLI and GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/app"
+          cargo build --release --locked
+          rm -rf "$GITHUB_WORKSPACE/app/gui/build"
+          mkdir -p "$GITHUB_WORKSPACE/app/gui/build"
+          cd "$GITHUB_WORKSPACE/app/gui/build"
+          qmake6 ../msi-gc-gui.pro
+          make -j"$(nproc)"
+
+      - name: Stage payload and create tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$GITHUB_WORKSPACE/release-work"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          "$GITHUB_WORKSPACE/scripts/package-stage.sh" "$VERSION" "$WORK/stage"
+          mv "$WORK/stage" "$WORK/msi-gc-$VERSION-x86_64"
+          tar -czf "$WORK/msi-gc-$VERSION-x86_64.tar.gz" -C "$WORK" "msi-gc-$VERSION-x86_64"
+
+      - name: Build RPM package
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$GITHUB_WORKSPACE/release-work"
+          RPMTOP=/tmp/msi-gc-rpmbuild
+          mkdir -p "$RPMTOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+          cp "$WORK/msi-gc-$VERSION-x86_64.tar.gz" "$RPMTOP/SOURCES/"
+          cp "$GITHUB_WORKSPACE/app/packaging/rpm/msi-gc.spec" "$RPMTOP/SPECS/"
+          rpmbuild -bb --define "_topdir $RPMTOP" "$RPMTOP/SPECS/msi-gc.spec"
+
+      - name: Install and smoke test RPM package
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf install -y /tmp/msi-gc-rpmbuild/RPMS/x86_64/msi-gc-*.rpm
+          msi-gc --help
+          msi-gc fan-curves
+          msi-gc profiles
+          msi-gc games
+          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+
+      - name: Upload RPM package
+        uses: actions/upload-artifact@v7
+        with:
+          name: rpm-package
+          path: /tmp/msi-gc-rpmbuild/RPMS/x86_64/msi-gc-*.rpm
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [arch, deb, rpm]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Generate SHA256SUMS and create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p release
+          cp artifacts/arch-package/*.pkg.tar.zst release/
+          cp artifacts/deb-package/*.deb release/
+          cp artifacts/rpm-package/*.rpm release/
+          [ "$(find release -maxdepth 1 -type f | wc -l)" -eq 3 ] || {
+            echo "expected exactly three package assets in release/" >&2
+            exit 1
+          }
+          cd release
+          sha256sum ./*.pkg.tar.zst ./*.deb ./*.rpm > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" \
+            ./*.pkg.tar.zst ./*.deb ./*.rpm SHA256SUMS \
+            --generate-notes
