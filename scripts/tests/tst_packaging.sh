@@ -101,20 +101,71 @@ do
   done
 done
 
-# --- RPM recipe installs the full staged payload by concrete path ---
+# --- RPM recipe must install and package every staged payload file ---
 spec="$ROOT/app/packaging/rpm/msi-gc.spec"
-for needle in \
-  usr/share/msi-gaming-center/fixtures \
-  etc/xdg/autostart \
-  usr/share/polkit-1 \
-  usr/lib/udev \
-  usr/lib/systemd \
-  usr/lib/modules-load.d/msi-gc.conf \
-  usr/share/doc/msi-gc/NOTICE
-do
-  grep -Fq "$needle" "$spec" \
-    || fail "rpm spec does not install $needle"
-done
+if [ ! -f "$spec" ]; then
+  fail "missing recipe: $spec"
+else
+  normalized="$TMP/rpm-normalized.spec"
+  install_block="$TMP/rpm-install-block"
+  files_block="$TMP/rpm-files-block"
+  payload="$TMP/rpm-payload"
+
+  # Expand the RPM macros this recipe uses to their Fedora x86_64 paths.
+  sed -e 's|%{buildroot}||g' \
+      -e 's|%{_bindir}|usr/bin|g' \
+      -e 's|%{_datadir}|usr/share|g' \
+      -e 's|%{_sysconfdir}|etc|g' \
+      -e 's|%{_prefix}|usr|g' \
+      "$spec" > "$normalized"
+
+  rpm_section() {
+    awk -v want="$1" '
+      /^%(install|files|pre|post|preun|postun|changelog|description|prep|build|clean)([[:space:]]|$)/ {
+        grab = ($0 ~ "^%" want "([[:space:]]|$)")
+        next
+      }
+      grab && $0 !~ /^[[:space:]]*(#|$)/ { print }
+    ' "$normalized"
+  }
+  rpm_section install > "$install_block"
+  rpm_section files > "$files_block"
+
+  (cd "$out" && find . -type f -printf '%P\n') | sort > "$payload"
+
+  # Every staged file must be copied by %install, by name or by the fixture
+  # directory glob. Comments cannot satisfy these checks.
+  while IFS= read -r rel; do
+    if grep -Fq "$rel " "$install_block"; then
+      continue
+    fi
+    case "$rel" in
+      usr/share/msi-gaming-center/fixtures/*.xml)
+        grep -Fq 'usr/share/msi-gaming-center/fixtures/*.xml' "$install_block" \
+          && continue
+        ;;
+    esac
+    fail "rpm %install does not install $rel"
+  done < "$payload"
+
+  # Every staged file must be listed in %files, directly or via a listed
+  # parent directory (fixtures and docs use directory entries).
+  while IFS= read -r rel; do
+    path="$rel"
+    covered=0
+    while :; do
+      if grep -Fqx "$path" "$files_block" || grep -Fqx "$path/" "$files_block"; then
+        covered=1
+        break
+      fi
+      case "$path" in
+        */*) path="${path%/*}" ;;
+        *) break ;;
+      esac
+    done
+    [ "$covered" -eq 1 ] || fail "rpm %files does not cover $rel"
+  done < "$payload"
+fi
 
 # --- Debian source metadata ---
 [ -f "$ROOT/app/packaging/debian/changelog" ] || fail 'missing debian/changelog'
