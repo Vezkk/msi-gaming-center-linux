@@ -1,13 +1,11 @@
-use crate::args::{emit, CliArgs, EXIT_SUCCESS};
+use crate::args::{emit, emit_json, CliArgs, EXIT_SUCCESS};
 use msi_gc_core::sensors;
 
 pub fn execute(args: &CliArgs) -> i32 {
     let chips = sensors::scan();
     if args.format_json {
-        if let Ok(json) = serde_json::to_string_pretty(&chips) {
-            emit(&format!("{json}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&chips);
+        return EXIT_SUCCESS;
     }
     let mut text = String::new();
     for chip in chips {

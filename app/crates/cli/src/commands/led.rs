@@ -1,5 +1,5 @@
 use crate::args::{
-    emit, CliArgs, LedSubcommand, EXIT_RUNTIME_ERROR, EXIT_SAFETY_REFUSED, EXIT_SUCCESS,
+    emit, emit_json, CliArgs, LedSubcommand, EXIT_RUNTIME_ERROR, EXIT_SAFETY_REFUSED, EXIT_SUCCESS,
     EXIT_USAGE_ERROR,
 };
 use crate::state::{
@@ -38,10 +38,8 @@ fn execute_list(args: &CliArgs) -> i32 {
                 })
             })
             .collect();
-        if let Ok(json) = serde_json::to_string_pretty(&json_list) {
-            emit(&format!("{json}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&json_list);
+        return EXIT_SUCCESS;
     }
     let mut text = String::new();
     if devs.is_empty() {

@@ -1,5 +1,6 @@
 //! Typed CLI argument definitions and parser for `msi-gc`.
 
+use std::io::Write;
 use std::path::PathBuf;
 
 pub const EXIT_SUCCESS: i32 = 0;
@@ -255,6 +256,32 @@ pub fn fixture_path(name: &str) -> PathBuf {
     p
 }
 
+/// Serialize a value straight to `out`, without an intermediate String.
+pub fn write_json<W: std::io::Write, T: serde::Serialize + ?Sized>(
+    out: &mut W,
+    value: &T,
+) -> std::io::Result<()> {
+    serde_json::to_writer_pretty(&mut *out, value)?;
+    out.write_all(b"\n")
+}
+
+/// Same as `write_json`, but writer errors never reach the caller.
+pub fn write_json_ignoring_errors<W: std::io::Write, T: serde::Serialize + ?Sized>(
+    out: &mut W,
+    value: &T,
+) -> std::io::Result<()> {
+    let _ = write_json(out, value);
+    Ok(())
+}
+
+/// Write pretty JSON plus a newline directly to stdout.
+pub fn emit_json<T: serde::Serialize + ?Sized>(value: &T) {
+    let stdout = std::io::stdout();
+    let mut out = std::io::BufWriter::new(stdout.lock());
+    let _ = write_json_ignoring_errors(&mut out, value);
+    let _ = out.flush();
+}
+
 /// Helper to print output to stdout, tolerating broken pipe.
 pub fn emit(text: &str) {
     use std::io::Write;
@@ -263,4 +290,37 @@ pub fn emit(text: &str) {
         return;
     }
     let _ = out.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{write_json, write_json_ignoring_errors};
+    use std::io::{self, Write};
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("broken pipe"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::other("broken pipe"))
+        }
+    }
+
+    #[test]
+    fn write_json_emits_pretty_json_with_trailing_newline() {
+        let value = serde_json::json!({"a": 1});
+        let mut buffer = Vec::new();
+        write_json(&mut buffer, &value).unwrap();
+        assert_eq!(String::from_utf8(buffer).unwrap(), "{\n  \"a\": 1\n}\n");
+    }
+
+    #[test]
+    fn json_output_ignores_writer_errors() {
+        let value = serde_json::json!({"a": 1});
+        let mut writer = FailingWriter;
+        assert!(write_json_ignoring_errors(&mut writer, &value).is_ok());
+    }
 }

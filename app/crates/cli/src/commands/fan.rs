@@ -1,5 +1,5 @@
 use crate::args::{
-    emit, fixture_path, CliArgs, FanSubcommand, EXIT_RUNTIME_ERROR, EXIT_SAFETY_REFUSED,
+    emit, emit_json, fixture_path, CliArgs, FanSubcommand, EXIT_RUNTIME_ERROR, EXIT_SAFETY_REFUSED,
     EXIT_SUCCESS, EXIT_USAGE_ERROR,
 };
 use crate::state::{read_backup, write_backup};
@@ -41,10 +41,8 @@ fn execute_detect(args: &CliArgs) -> i32 {
                         })
                     })
                     .collect();
-                if let Ok(json) = serde_json::to_string_pretty(&json_list) {
-                    emit(&format!("{json}\n"));
-                    return EXIT_SUCCESS;
-                }
+                emit_json(&json_list);
+                return EXIT_SUCCESS;
             }
             let mut text = String::new();
             if chips.is_empty() {
@@ -86,10 +84,8 @@ fn execute_tach(args: &CliArgs) -> i32 {
                 }));
             }
         }
-        if let Ok(json) = serde_json::to_string_pretty(&list) {
-            emit(&format!("{json}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&list);
+        return EXIT_SUCCESS;
     }
 
     let mut text = String::from("fan tach (bank 1, read-only):\n");
@@ -232,10 +228,8 @@ fn execute_curve(args: &CliArgs) -> i32 {
             "raw_points": pts,
             "normalized_7_points": norm,
         });
-        if let Ok(s) = serde_json::to_string_pretty(&json) {
-            emit(&format!("{s}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&json);
+        return EXIT_SUCCESS;
     }
 
     let mut text = format!(

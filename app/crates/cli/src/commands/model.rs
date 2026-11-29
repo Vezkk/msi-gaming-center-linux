@@ -1,14 +1,12 @@
-use crate::args::{emit, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
+use crate::args::{emit, emit_json, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
 use msi_gc_core::model;
 
 pub fn execute(args: &CliArgs) -> i32 {
     match model::detect() {
         Ok(m) => {
             if args.format_json {
-                if let Ok(json) = serde_json::to_string_pretty(&m) {
-                    emit(&format!("{json}\n"));
-                    return EXIT_SUCCESS;
-                }
+                emit_json(&m);
+                return EXIT_SUCCESS;
             }
             emit(&format!(
                 "vendor={} product={} msi={}\n",

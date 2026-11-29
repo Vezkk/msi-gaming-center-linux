@@ -57,6 +57,8 @@ private slots:
 private:
     QStringList applyArgs(bool dryRun) const;
     void ensureLogView();
+    QProcess *applyProcess();
+    QProcess *fanProcess();
 
     FanCurveWidget *m_curve = nullptr;
     QComboBox *m_oemKnob = nullptr;

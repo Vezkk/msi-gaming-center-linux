@@ -1,4 +1,4 @@
-use crate::args::{emit, fixture_path, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
+use crate::args::{emit, emit_json, fixture_path, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
 use msi_gc_core::fanconfig;
 
 pub fn execute(args: &CliArgs) -> i32 {
@@ -22,10 +22,8 @@ pub fn execute(args: &CliArgs) -> i32 {
             Some(m) => db.for_model(m).into_iter().cloned().collect(),
             None => db.configs.clone(),
         };
-        if let Ok(json) = serde_json::to_string_pretty(&configs) {
-            emit(&format!("{json}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&configs);
+        return EXIT_SUCCESS;
     }
 
     let show: Vec<_> = match &args.model_filter {

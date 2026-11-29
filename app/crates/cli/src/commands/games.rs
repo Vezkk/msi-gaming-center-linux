@@ -1,4 +1,4 @@
-use crate::args::{emit, fixture_path, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
+use crate::args::{emit, emit_json, fixture_path, CliArgs, EXIT_RUNTIME_ERROR, EXIT_SUCCESS};
 use msi_gc_core::profiles;
 
 pub fn execute(args: &CliArgs) -> i32 {
@@ -18,10 +18,8 @@ pub fn execute(args: &CliArgs) -> i32 {
     };
 
     if args.format_json {
-        if let Ok(json) = serde_json::to_string_pretty(&games) {
-            emit(&format!("{json}\n"));
-            return EXIT_SUCCESS;
-        }
+        emit_json(&games);
+        return EXIT_SUCCESS;
     }
 
     let mut text = format!("supported games ({}):\n", games.len());

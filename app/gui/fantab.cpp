@@ -106,16 +106,12 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
     // Flush immediately on quit so an edit inside the debounce window is not lost.
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
             this, &FanTab::persistCurve);
-    m_applyProcess = new QProcess(this);
-    connect(m_applyProcess, &QProcess::finished, this, &FanTab::onApplyFinished);
 
     // Telemetry is polled only while this tab is visible. Privileged reads run
     // asynchronously on a non-interactive process so the GUI never blocks.
     m_telemetryTimer = new QTimer(this);
     m_telemetryTimer->setInterval(1500);
     connect(m_telemetryTimer, &QTimer::timeout, this, &FanTab::pollTelemetry);
-    m_fanProcess = new QProcess(this);
-    connect(m_fanProcess, &QProcess::finished, this, &FanTab::onFanFinished);
 
     // Hardware CLI actions
     connect(m_refreshBtn, &QPushButton::clicked, this, &FanTab::refresh);
@@ -126,6 +122,22 @@ FanTab::FanTab(QWidget *parent) : QWidget(parent) {
 void FanTab::onCurveChanged() {
     m_curveDirty = true;
     m_applyTimer->start(autoApplyDelayMs);
+}
+
+QProcess *FanTab::applyProcess() {
+    if (!m_applyProcess) {
+        m_applyProcess = new QProcess(this);
+        connect(m_applyProcess, &QProcess::finished, this, &FanTab::onApplyFinished);
+    }
+    return m_applyProcess;
+}
+
+QProcess *FanTab::fanProcess() {
+    if (!m_fanProcess) {
+        m_fanProcess = new QProcess(this);
+        connect(m_fanProcess, &QProcess::finished, this, &FanTab::onFanFinished);
+    }
+    return m_fanProcess;
 }
 
 void FanTab::privilegedInvocation(const QStringList &cliArgs, QString &program,
@@ -158,7 +170,7 @@ void FanTab::autoApply() {
     // Done before the hardware call so a refused or failed apply still keeps
     // the user's choice.
     persistCurve();
-    if (m_applyProcess->state() != QProcess::NotRunning) {
+    if (m_applyProcess && m_applyProcess->state() != QProcess::NotRunning) {
         m_applyPending = true;
         return;
     }
@@ -167,10 +179,11 @@ void FanTab::autoApply() {
     QString stdinData;
     privilegedInvocation(applyArgs(false), program, args, stdinData);
     m_hwStatus->setText(tr("Applying curve…"));
-    m_applyProcess->start(program, args);
+    QProcess *proc = applyProcess();
+    proc->start(program, args);
     if (!stdinData.isEmpty()) {
-        m_applyProcess->write(stdinData.toUtf8());
-        m_applyProcess->closeWriteChannel();
+        proc->write(stdinData.toUtf8());
+        proc->closeWriteChannel();
     }
 }
 
@@ -256,16 +269,17 @@ void FanTab::pollTelemetry() {
     m_cpuLabel->setText(cpu >= 0 ? tr("CPU: %1 °C").arg(cpu) : tr("CPU: N/A"));
     m_curve->setLiveTemp(cpu);
 
-    if (m_fanAuthBlocked || m_fanProcess->state() != QProcess::NotRunning) return;
+    if (m_fanAuthBlocked || (m_fanProcess && m_fanProcess->state() != QProcess::NotRunning)) return;
     QString program;
     QStringList args;
     QString stdinData;
     privilegedInvocation({QStringLiteral("fan"), QStringLiteral("tach"), QStringLiteral("--json")},
                          program, args, stdinData);
-    m_fanProcess->start(program, args);
+    QProcess *proc = fanProcess();
+    proc->start(program, args);
     if (!stdinData.isEmpty()) {
-        m_fanProcess->write(stdinData.toUtf8());
-        m_fanProcess->closeWriteChannel();
+        proc->write(stdinData.toUtf8());
+        proc->closeWriteChannel();
     }
 }
 

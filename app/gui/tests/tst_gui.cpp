@@ -7,6 +7,7 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QScopedPointer>
 #include <QSignalSpy>
@@ -967,6 +968,11 @@ private slots:
         }
         if (orig.isValid()) s.setValue(QStringLiteral("logs/enabled"), orig);
         else s.remove(QStringLiteral("logs/enabled"));
+    }
+
+    void testFanProcessesAreCreatedLazily() {
+        FanTab tab;
+        QVERIFY(tab.findChildren<QProcess *>().isEmpty());
     }
 
 private:
