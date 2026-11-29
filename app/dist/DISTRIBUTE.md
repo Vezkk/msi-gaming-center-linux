@@ -1,92 +1,105 @@
-# Distributing msi-gc-gui
+# Installing msi-gc
 
-The app is two binaries (Rust CLI + Qt GUI) plus system integration
-(Polkit policy, udev rule, `.desktop` and an XDG autostart entry). Packages
-install `/etc/xdg/autostart/msi-gc.desktop`, so the panel starts hidden at
-login and applies saved settings. There are two distribution routes:
+msi-gc ships as prebuilt packages; no compilation required. There is no
+compiler, Rust toolchain, or Qt SDK to install on your machine. CI builds
+every package, installs it in a fresh container, and publishes it on
+[GitHub Releases](https://github.com/Vezkk/msi-gaming-center-linux/releases).
 
-| Route | Effort | Updates via |
-|-------|--------|-------------|
-| **Tarball + install script** | Low | Re-run install script |
-| **Arch package (pacman / AUR)** | Medium | `pacman -Syu` (automatic system updates) |
+Packages are **x86_64 only**. A release tag `vX.Y.Z` matches the version in
+`app/crates/cli/Cargo.toml`; use the release's version everywhere `<version>`
+appears below (for example, `0.1.0`).
 
-Choose the package route if you want `sudo pacman -Syu` to update the app
-automatically like any other system package.
+## Supported baselines
 
----
+| Distribution | Baseline |
+|--------------|----------|
+| Arch Linux | rolling |
+| Debian / Ubuntu | Debian 12, Ubuntu 24.04+ |
+| Fedora | 44+ |
 
-## Route 1: Arch package (pacman / AUR) — recommended
+RHEL 9 is not promised in the first release. Other distributions and
+architectures are not supported.
 
-Files in `app/packaging/`:
-- `PKGBUILD` — builds both binaries, installs to `/usr/bin`
-- `msi-gc.install` — post-install hooks (driver load, udev reload, desktop DB)
-- `msi-gc.desktop` — app menu entry
-- `autostart/msi-gc.desktop` — login autostart entry, installed to `/etc/xdg/autostart`
+## Download
 
-### Build and install locally
+Each release provides these assets:
+
+- `msi-gc-<version>-1-x86_64.pkg.tar.zst` — Arch Linux
+- `msi-gc_<version>_amd64.deb` — Debian / Ubuntu (native version, no Debian revision)
+- `msi-gc-<version>-1.fc44.x86_64.rpm` — Fedora
+- `SHA256SUMS` — checksums for all three packages
+
+AUR source packages, Flatpak, AppImage, signed repositories, and non-x86_64
+builds are out of scope.
+
+## Verify
+
+Download `SHA256SUMS` from the release alongside the packages. From the
+directory containing both, run:
 
 ```bash
-cd app/packaging
-makepkg -si
+sha256sum -c SHA256SUMS
 ```
 
-This builds from the Git tag in `source=`, installs the package, and runs
-the post-install hooks. Afterwards:
+Install only a package that passes this check.
+
+## Install
+
+Arch Linux:
 
 ```bash
-msi-gc-gui          # from app menu or terminal
-sudo pacman -Syu    # updates msi-gc automatically with the system
+sudo pacman -U msi-gc-<version>-1-x86_64.pkg.tar.zst
 ```
 
-### Publish to the AUR (any Arch user can install)
-
-1. Push the project to GitHub and create a tag, e.g. `v0.1.0`.
-2. Update `source=` in `PKGBUILD` to point at your repo/tag.
-3. Generate `.SRCINFO`:
-   ```bash
-   makepkg --printsrcinfo > .SRCINFO
-   ```
-4. Create the AUR package:
-   ```bash
-   git clone https://aur.archlinux.org/msi-gc.git
-   cd msi-gc
-   cp /path/to/PKGBUILD .SRCINFO .
-   git add PKGBUILD .SRCINFO msi-gc.install msi-gc.desktop
-   git commit -m "Initial release"
-   git push
-   ```
-5. Users install with an AUR helper:
-   ```bash
-   yay -S msi-gc
-   # or
-   paru -S msi-gc
-   ```
-   and it updates automatically with `pacman -Syu`.
-
-### Security model
-
-- GUI never runs as root.
-- Write commands elevate through Polkit (`pkexec`); backend `WriteGate`
-  requires root + MSI model match before any port IO.
-- The package installs `/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy`
-  and `/usr/share/polkit-1/rules.d/50-msi-gc.rules` for active local desktop sessions.
-- The tarball route still uses a per-user NOPASSWD sudoers rule; prefer the
-  package route on multi-user systems.
-
----
-
-## Route 2: Tarball + install script
-
-Files in `app/dist/`:
-- `install.sh` — copies binaries, installs sudoers/udev/desktop rules
-- `DISTRIBUTE.md` — full instructions
+Debian / Ubuntu:
 
 ```bash
-tar czf msi-gc-linux-0.3.tar.gz dist-package/
-# on target:
-tar xzf msi-gc-linux-0.3.tar.gz
-cd dist-package
+sudo apt install ./msi-gc_<version>_amd64.deb
+```
+
+Fedora:
+
+```bash
+sudo dnf install ./msi-gc-<version>-1.fc44.x86_64.rpm
+```
+
+Then launch `msi-gc-gui` from your application menu or a terminal. Packages
+install an XDG autostart entry at `/etc/xdg/autostart/msi-gc.desktop`, so the
+panel starts hidden at login and applies saved settings.
+
+## What gets installed
+
+- `/usr/bin/msi-gc` and `/usr/bin/msi-gc-gui`
+- Vendor XML fixtures under `/usr/share/msi-gaming-center/fixtures`
+- Menu entry `/usr/share/applications/msi-gc.desktop`
+- Login autostart entry `/etc/xdg/autostart/msi-gc.desktop`
+- udev rule `/usr/lib/udev/rules.d/90-msi-gc.rules`
+- Polkit action `/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy`
+  and rule `/usr/share/polkit-1/rules.d/50-msi-gc.rules`
+- systemd restore unit `/usr/lib/systemd/system/msi-gc-restore.service`
+- modules-load file `/usr/lib/modules-load.d/msi-gc.conf`
+- documentation under `/usr/share/doc/msi-gc/` (hardware runbook and `NOTICE`)
+
+## Security model
+
+- The GUI never runs as root.
+- Hardware writes elevate through Polkit (`pkexec`); the
+  `org.msi_gc.control-hardware` action is bound to `/usr/bin/msi-gc`.
+- The backend `WriteGate` requires root and a matching MSI model before any
+  port I/O. On other machines the GUI can still read sensors, but it refuses
+  hardware changes.
+
+## Unsupported fallback: tarball + install.sh
+
+`app/dist/install.sh` is kept for development and testing only. It is **not**
+a supported install route and is not covered by release CI. It expects
+already-built binaries at `app/target/release/msi-gc` and
+`app/gui/build/msi-gc-gui`, and it installs wrapper scripts plus a per-user
+passwordless sudo rule instead of Polkit. Prefer a native package from GitHub
+Releases.
+
+```bash
 sudo ./install.sh
 ```
 
-Updates require re-running the install script with a new tarball.
+Updates then require re-running the script with a new binary set.

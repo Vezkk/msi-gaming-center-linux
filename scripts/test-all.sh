@@ -11,6 +11,7 @@
 # 7. Qt GUI headless smoke test (--smoke)
 # 8. Public-release hygiene checks (personal paths, RE dumps, identity, license)
 # 9. Non-destructive live CLI verification (model, sensors, led status, fan tach)
+# 10. Native package payload staging and recipe static checks
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -97,6 +98,10 @@ if [ -x "$DEV_ASKPASS" ] && "$ROOT/scripts/dev-auth.sh" --get >/dev/null 2>&1; t
 else
     printf "Skipping privileged 'fan tach' check (no cached credentials or root access).\n"
 fi
+
+step "Gate 10: Verifying native package payload and recipes..."
+bash "$ROOT/scripts/tests/tst_packaging.sh" || fail "Packaging static checks failed!"
+pass "Packaging static checks passed."
 
 printf "\n${GREEN}======================================================${NC}\n"
 printf "${GREEN}   ALL PRODUCTION-GRADE QUALITY GATES PASSED!        ${NC}\n"

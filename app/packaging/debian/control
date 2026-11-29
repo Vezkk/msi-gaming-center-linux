@@ -2,13 +2,13 @@ Source: msi-gc
 Section: utils
 Priority: optional
 Maintainer: Vezk
-Build-Depends: debhelper-compat (= 13), cargo, rustc, qt6-base-dev, qt6-tools-dev
+Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.6.2
 Homepage: https://github.com/Vezkk/msi-gaming-center-linux
 
 Package: msi-gc
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, pkexec, polkitd
+Depends: ${shlibs:Depends}, ${misc:Depends}, pkexec, polkitd, udev
 Description: Native Linux control panel for MSI gaming PCs
  Manages fan curves, LEDs, and hardware monitoring over Super-IO
  with native Polkit desktop authorization and zero password prompts.

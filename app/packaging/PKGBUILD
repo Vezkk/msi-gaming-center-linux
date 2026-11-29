@@ -6,63 +6,42 @@ pkgdesc="Native Linux control panel for MSI gaming PCs — LEDs, HDD activity LE
 arch=(x86_64)
 url="https://github.com/Vezkk/msi-gaming-center-linux"
 license=('MIT')
-depends=('qt6-base' 'polkit')
-makedepends=('rust' 'cargo' 'qt6-tools')
-source=("git+https://github.com/Vezkk/msi-gaming-center-linux.git#tag=v${pkgver}")
-sha256sums=('SKIP')
+depends=('qt6-base' 'polkit' 'systemd')
+source=("msi-gc-${pkgver}-x86_64.tar.gz")
+sha256sums=('__RELEASE_SHA256__')
 install=msi-gc.install
 
-check() {
-  cd "$srcdir/msi-gaming-center-linux/app"
-  if command -v xmllint >/dev/null 2>&1; then
-    xmllint --noout packaging/polkit/org.msi_gc.control-hardware.policy
-  fi
-}
-
-build() {
-  cd "$srcdir/msi-gaming-center-linux/app"
-
-  # Rust CLI backend (reads + gated writes)
-  cargo build --release --locked
-
-  # Qt6 GUI shell (shadow build -> gui/build/msi-gc-gui)
-  mkdir -p gui/build
-  cd gui/build
-  qmake6 ../msi-gc-gui.pro
-  make
-  cd ../..
-
-}
-
 package() {
-  cd "$srcdir/msi-gaming-center-linux/app"
+  cd "$srcdir/msi-gc-${pkgver}-x86_64"
 
-  # --- Binaries ---
-  install -Dm 0755 target/release/msi-gc -t "$pkgdir/usr/bin"
-  install -Dm 0755 gui/build/msi-gc-gui -t "$pkgdir/usr/bin"
+  install -Dm0755 usr/bin/msi-gc "$pkgdir/usr/bin/msi-gc"
+  install -Dm0755 usr/bin/msi-gc-gui "$pkgdir/usr/bin/msi-gc-gui"
 
-  # --- Desktop entry (app menu) and login autostart entry ---
-  install -Dm 0644 packaging/msi-gc.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm 0644 packaging/autostart/msi-gc.desktop "$pkgdir/etc/xdg/autostart/msi-gc.desktop"
+  # Vendor XML fixtures
+  install -Dm0644 -t "$pkgdir/usr/share/msi-gaming-center/fixtures" \
+    usr/share/msi-gaming-center/fixtures/*.xml
 
-  # --- Udev rules (HID LED-bar boards; B908 uses Super-IO) ---
-  install -Dm 0644 udev/90-msi-gc.rules -t "$pkgdir/usr/lib/udev/rules.d"
+  install -Dm0644 usr/share/applications/msi-gc.desktop \
+    "$pkgdir/usr/share/applications/msi-gc.desktop"
+  install -Dm0644 etc/xdg/autostart/msi-gc.desktop \
+    "$pkgdir/etc/xdg/autostart/msi-gc.desktop"
 
-  # --- Polkit Policy & Rules (seamless desktop elevation) ---
-  install -Dm 0644 packaging/polkit/org.msi_gc.control-hardware.policy \
+  install -Dm0644 usr/lib/udev/rules.d/90-msi-gc.rules \
+    "$pkgdir/usr/lib/udev/rules.d/90-msi-gc.rules"
+
+  install -Dm0644 usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy \
     "$pkgdir/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy"
-  install -Dm 0644 packaging/polkit/50-msi-gc.rules \
+  install -Dm0644 usr/share/polkit-1/rules.d/50-msi-gc.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-msi-gc.rules"
 
-  # --- Systemd Service (hardware profile restoration at boot) ---
-  install -Dm 0644 packaging/systemd/msi-gc-restore.service \
+  install -Dm0644 usr/lib/systemd/system/msi-gc-restore.service \
     "$pkgdir/usr/lib/systemd/system/msi-gc-restore.service"
 
-  # --- modules-load.d (fan sensor driver on boot) ---
-  install -d -m 0755 "$pkgdir/usr/lib/modules-load.d"
-  printf 'nct6775\n' > "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
-  chmod 0644 "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
+  install -Dm0644 usr/lib/modules-load.d/msi-gc.conf \
+    "$pkgdir/usr/lib/modules-load.d/msi-gc.conf"
 
-  # --- Docs ---
-  install -Dm 0644 docs/HARDWARE_RUNBOOK.md -t "$pkgdir/usr/share/doc/msi-gc"
+  install -Dm0644 usr/share/doc/msi-gc/HARDWARE_RUNBOOK.md \
+    "$pkgdir/usr/share/doc/msi-gc/HARDWARE_RUNBOOK.md"
+  install -Dm0644 usr/share/doc/msi-gc/NOTICE \
+    "$pkgdir/usr/share/doc/msi-gc/NOTICE"
 }
