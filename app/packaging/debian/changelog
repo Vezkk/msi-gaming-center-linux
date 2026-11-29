@@ -1,4 +1,4 @@
-msi-gc (0.1.0-1) unstable; urgency=medium
+msi-gc (0.1.0) unstable; urgency=medium
 
   * Initial binary-only release: prebuilt x86_64 payload, no local compilation.
 

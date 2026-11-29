@@ -171,8 +171,11 @@ fi
 [ -f "$ROOT/app/packaging/debian/changelog" ] || fail 'missing debian/changelog'
 [ -f "$ROOT/app/packaging/debian/source/format" ] || fail 'missing debian/source/format'
 if [ -f "$ROOT/app/packaging/debian/changelog" ]; then
-  grep -q 'msi-gc (0.1.0-1)' "$ROOT/app/packaging/debian/changelog" \
-    || fail 'debian/changelog first entry is not 0.1.0-1'
+  grep -q 'msi-gc (0.1.0)' "$ROOT/app/packaging/debian/changelog" \
+    || fail 'debian/changelog first entry is not 0.1.0'
+  if grep -Eq '^msi-gc \([^)]*-' "$ROOT/app/packaging/debian/changelog"; then
+    fail 'native debian/changelog version contains a Debian revision'
+  fi
 fi
 if [ -f "$ROOT/app/packaging/debian/source/format" ]; then
   grep -Fxq '3.0 (native)' "$ROOT/app/packaging/debian/source/format" \

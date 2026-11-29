@@ -155,7 +155,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/." "$SRC/"
           rm -rf "$SRC/.git"
           cp -a "$GITHUB_WORKSPACE/app/packaging/debian" "$SRC/debian"
-          sed -i "1s/0\.1\.0/$VERSION/" "$SRC/debian/changelog"
+          sed -i "1s/^msi-gc ([^)]*)/msi-gc ($VERSION)/" "$SRC/debian/changelog"
           cd "$SRC"
           dpkg-buildpackage -b -us -uc
 
