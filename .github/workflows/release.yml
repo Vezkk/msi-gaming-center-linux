@@ -5,7 +5,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -99,6 +99,35 @@ jobs:
           path: release-work/msi-gc-*.pkg.tar.zst
           if-no-files-found: error
 
+  arch-verify:
+    name: Arch install and smoke test
+    needs: [arch]
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    steps:
+      - name: Download Arch package
+        uses: actions/download-artifact@v8
+        with:
+          name: arch-package
+          path: artifacts
+
+      - name: Install runtime prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm qt6-base polkit systemd
+
+      - name: Install package and run smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -U --noconfirm "$GITHUB_WORKSPACE"/artifacts/arch-package/*.pkg.tar.zst
+          msi-gc model
+          msi-gc fan-curves
+          msi-gc profiles
+          msi-gc games
+          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+
   deb:
     name: Debian package
     needs: verify
@@ -159,23 +188,36 @@ jobs:
           cd "$SRC"
           dpkg-buildpackage -b -us -uc
 
-      - name: Install and smoke test Debian package
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/msi-gc_*.deb
-          msi-gc model
-          msi-gc fan-curves
-          msi-gc profiles
-          msi-gc games
-          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
-
       - name: Upload Debian package
         uses: actions/upload-artifact@v7
         with:
           name: deb-package
           path: /tmp/msi-gc_*.deb
           if-no-files-found: error
+
+  deb-verify:
+    name: Debian install and smoke test
+    needs: [deb]
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - name: Download Debian package
+        uses: actions/download-artifact@v8
+        with:
+          name: deb-package
+          path: artifacts
+
+      - name: Install package and run smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y "$GITHUB_WORKSPACE"/artifacts/deb-package/*.deb
+          msi-gc model
+          msi-gc fan-curves
+          msi-gc profiles
+          msi-gc games
+          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
 
   rpm:
     name: RPM package
@@ -234,17 +276,6 @@ jobs:
           sed "s/0\.1\.0/$VERSION/g" "$GITHUB_WORKSPACE/app/packaging/rpm/msi-gc.spec" > "$RPMTOP/SPECS/msi-gc.spec"
           rpmbuild -bb --define "_topdir $RPMTOP" "$RPMTOP/SPECS/msi-gc.spec"
 
-      - name: Install and smoke test RPM package
-        shell: bash
-        run: |
-          set -euo pipefail
-          dnf install -y /tmp/msi-gc-rpmbuild/RPMS/x86_64/msi-gc-*.rpm
-          msi-gc model
-          msi-gc fan-curves
-          msi-gc profiles
-          msi-gc games
-          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
-
       - name: Upload RPM package
         uses: actions/upload-artifact@v7
         with:
@@ -252,10 +283,35 @@ jobs:
           path: /tmp/msi-gc-rpmbuild/RPMS/x86_64/msi-gc-*.rpm
           if-no-files-found: error
 
+  rpm-verify:
+    name: RPM install and smoke test
+    needs: [rpm]
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Download RPM package
+        uses: actions/download-artifact@v8
+        with:
+          name: rpm-package
+          path: artifacts
+
+      - name: Install package and run smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf install -y "$GITHUB_WORKSPACE"/artifacts/rpm-package/*.rpm
+          msi-gc model
+          msi-gc fan-curves
+          msi-gc profiles
+          msi-gc games
+          QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest
+
   publish:
     name: Publish GitHub Release
-    needs: [arch, deb, rpm]
+    needs: [arch-verify, deb-verify, rpm-verify]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v8

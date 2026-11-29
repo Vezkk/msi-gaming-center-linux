@@ -31,6 +31,7 @@ require "$APP/udev/90-msi-gc.rules"
 require "$APP/packaging/polkit/org.msi_gc.control-hardware.policy"
 require "$APP/packaging/polkit/50-msi-gc.rules"
 require "$APP/packaging/systemd/msi-gc-restore.service"
+require "$APP/packaging/modules-load.d/msi-gc.conf"
 require "$APP/docs/HARDWARE_RUNBOOK.md"
 require "$ROOT/NOTICE"
 
@@ -79,7 +80,7 @@ install -m 0644 "$APP/docs/HARDWARE_RUNBOOK.md" \
 install -m 0644 "$ROOT/NOTICE" \
   "$OUT/usr/share/doc/msi-gc/NOTICE"
 
-printf 'nct6775\n' > "$OUT/usr/lib/modules-load.d/msi-gc.conf"
-chmod 0644 "$OUT/usr/lib/modules-load.d/msi-gc.conf"
+install -m 0644 "$APP/packaging/modules-load.d/msi-gc.conf" \
+  "$OUT/usr/lib/modules-load.d/msi-gc.conf"
 
 printf 'Staged msi-gc %s payload in %s\n' "$VERSION" "$OUT"

@@ -5,7 +5,7 @@ Summary:        Native Linux control panel for MSI gaming PCs
 License:        MIT
 URL:            https://github.com/Vezkk/msi-gaming-center-linux
 Source0:        %{name}-%{version}-x86_64.tar.gz
-Requires:       polkit qt6-qtbase
+Requires:       polkit qt6-qtbase systemd
 
 %description
 Native Linux control panel for MSI gaming PCs — LEDs, HDD activity LED,

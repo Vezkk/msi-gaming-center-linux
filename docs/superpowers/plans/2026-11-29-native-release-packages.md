@@ -4,7 +4,7 @@
 
 **Goal:** Ship prebuilt `.pkg.tar.zst`, `.deb`, `.rpm` on GitHub Releases. Users install; nobody compiles.
 
-**Architecture:** Tag-triggered GitHub Actions builds each format in its own distro container, stages one payload, wraps it in binary-only package recipes, installs each package in a fresh container, then publishes assets plus `SHA256SUMS`.
+**Architecture:** Tag-triggered GitHub Actions builds each format in its own distro build container, stages one payload, wraps it in binary-only package recipes, then a separate fresh-container verify job per format installs the built artifact and smoke-tests it before publishing assets plus `SHA256SUMS`.
 
 **Tech Stack:** Rust/Cargo, Qt6/qmake6, `makepkg`, `dpkg-buildpackage`/debhelper, `rpmbuild`, GitHub Actions, `gh release create`.
 
@@ -101,11 +101,11 @@ git commit -m "packaging(arch): ship prebuilt binary package"
 
 **Interfaces:**
 - Consumes: staging tree copied to `<stage>/debian` with binaries at source paths expected by `debian/msi-gc.install`.
-- Produces: `msi-gc_<version>-1_amd64.deb`.
+- Produces: `msi-gc_<version>_amd64.deb` (native version, no Debian revision).
 
 - [ ] **Step 1: Add Debian source metadata**
 
-Create `changelog` with first entry `msi-gc (0.1.0-1) unstable; urgency=medium`. Create `source/format` containing `3.0 (native)` because this is binary-only staging, not an archive upload.
+Create `changelog` with first entry `msi-gc (0.1.0) unstable; urgency=medium` — no Debian revision, since `source/format` is `3.0 (native)`. Create `source/format` containing `3.0 (native)` because this is binary-only staging, not an archive upload.
 
 - [ ] **Step 2: Convert control and rules to binary-only**
 
@@ -115,13 +115,13 @@ Reduce `Build-Depends` to `debhelper-compat (= 13)`. Keep runtime `pkexec, polki
 
 Add fixtures, autostart, polkit, udev, systemd, modules-load and NOTICE to `msi-gc.install`.
 
-- [ ] **Step 4: Build and install in Debian container**
+- [ ] **Step 4: Build and install in a fresh Debian container**
 
-Run: `dpkg-buildpackage -b -us -uc`, then `apt install ./msi-gc_*.deb` in a fresh container.
+Build with `dpkg-buildpackage -b -us -uc` in the `deb` job. The `deb-verify` job downloads the `deb-package` artifact and installs `msi-gc_<version>_amd64.deb` in a fresh `debian:bookworm` container with `apt-get install -y`, so only runtime dependencies resolve.
 
 - [ ] **Step 5: Smoke test**
 
-Run: `msi-gc --help`, `msi-gc fan-curves`, `msi-gc profiles`, `msi-gc games`, `QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest`.
+Run: `msi-gc model`, `msi-gc fan-curves`, `msi-gc profiles`, `msi-gc games`, `QT_QPA_PLATFORM=offscreen msi-gc-gui --selftest`.
 Expected: exit 0 for all.
 
 - [ ] **Step 6: Commit**
@@ -147,9 +147,9 @@ Replace source-build `BuildRequires` and `%build` with binary-only staging. `%in
 
 Add fixtures, autostart, polkit, udev, systemd, modules-load and NOTICE to `%files`. Update `%changelog`.
 
-- [ ] **Step 3: Build and install in Fedora container**
+- [ ] **Step 3: Build and install in a fresh Fedora container**
 
-Run: `rpmbuild -bb`, then `dnf install -y ./msi-gc-*.rpm` in a fresh container.
+Build with `rpmbuild -bb` in the `rpm` job. The `rpm-verify` job downloads the `rpm-package` artifact and installs `msi-gc-<version>-1.fc44.x86_64.rpm` in a fresh `fedora:44` container with `dnf install -y`, so only runtime dependencies resolve.
 
 - [ ] **Step 4: Smoke test**
 
@@ -172,21 +172,25 @@ git commit -m "packaging(rpm): ship prebuilt binary package"
 
 - [ ] **Step 1: Create workflow**
 
-Trigger on `push: tags: ['v*']`; set `permissions: contents: write`. Verify tag version equals Cargo version; fail on mismatch.
+Trigger on `push: tags: ['v*']`. Default `permissions: contents: read`; set `permissions: contents: write` on the `publish` job only. Verify tag version equals Cargo version; fail on mismatch.
 
 - [ ] **Step 2: Build jobs**
 
-Use `actions/checkout@v7` and containers `archlinux:base-devel`, `debian:bookworm`, `fedora:44`. Upload via `actions/upload-artifact@v7` with distinct artifact names.
+`arch`, `deb`, `rpm` use `actions/checkout@v7` and containers `archlinux:base-devel`, `debian:bookworm`, `fedora:44`. Upload via `actions/upload-artifact@v7` with distinct artifact names `arch-package`, `deb-package`, `rpm-package`.
 
-- [ ] **Step 3: Publish job**
+- [ ] **Step 3: Fresh-container verify jobs**
 
-Use `actions/download-artifact@v8`, generate `SHA256SUMS`, run `gh release create "$GITHUB_REF_NAME" artifacts/* SHA256SUMS --generate-notes`.
+Add `arch-verify`, `deb-verify`, `rpm-verify`, each `needs` its build job. Each downloads its build artifact with `actions/download-artifact@v8`, installs only runtime prerequisites plus the built package in a fresh minimal container (`archlinux:base`, `debian:bookworm`, `fedora:44`), then runs all five smoke commands from Task 3 Step 5. Arch installs `qt6-base polkit systemd`, then `pacman -U --noconfirm`; Debian uses `apt-get install -y`; Fedora uses `dnf install -y`. No dev packages in verify containers.
 
-- [ ] **Step 4: Dry-run**
+- [ ] **Step 4: Publish job**
+
+Use `actions/download-artifact@v8`, generate `SHA256SUMS`, run `gh release create "$GITHUB_REF_NAME" ... SHA256SUMS --generate-notes`. `publish` needs `[arch-verify, deb-verify, rpm-verify]`, not the build jobs. Keep `GH_REPO` and `GH_TOKEN` in the publish step.
+
+- [ ] **Step 5: Dry-run**
 
 Validate workflow on branch without creating a release.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add .github/workflows/release.yml

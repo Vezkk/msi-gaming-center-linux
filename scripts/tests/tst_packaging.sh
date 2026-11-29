@@ -37,6 +37,7 @@ for src in \
   app/packaging/polkit/org.msi_gc.control-hardware.policy \
   app/packaging/polkit/50-msi-gc.rules \
   app/packaging/systemd/msi-gc-restore.service \
+  app/packaging/modules-load.d/msi-gc.conf \
   app/docs/HARDWARE_RUNBOOK.md \
   NOTICE
 do
@@ -95,9 +96,11 @@ for recipe in \
   app/packaging/debian/msi-gc.install
 do
   [ -f "$ROOT/$recipe" ] || { fail "missing recipe: $recipe"; continue; }
+  stripped="$TMP/recipe-stripped"
+  grep -v '^[[:space:]]*#' "$ROOT/$recipe" > "$stripped"
   for needle in fixtures autostart polkit udev systemd; do
-    grep -qi "$needle" "$ROOT/$recipe" \
-      || fail "$recipe does not reference $needle"
+    grep -qi "$needle" "$stripped" \
+      || fail "$recipe does not reference $needle outside comments"
   done
 done
 
@@ -171,7 +174,8 @@ fi
 [ -f "$ROOT/app/packaging/debian/changelog" ] || fail 'missing debian/changelog'
 [ -f "$ROOT/app/packaging/debian/source/format" ] || fail 'missing debian/source/format'
 if [ -f "$ROOT/app/packaging/debian/changelog" ]; then
-  grep -q 'msi-gc (0.1.0)' "$ROOT/app/packaging/debian/changelog" \
+  first_entry="$(head -n 1 "$ROOT/app/packaging/debian/changelog")"
+  printf '%s\n' "$first_entry" | grep -Fq 'msi-gc (0.1.0)' \
     || fail 'debian/changelog first entry is not 0.1.0'
   if grep -Eq '^msi-gc \([^)]*-' "$ROOT/app/packaging/debian/changelog"; then
     fail 'native debian/changelog version contains a Debian revision'
@@ -221,6 +225,12 @@ grep -Fq 'app/target/release/msi-gc usr/bin' "$install_file" \
   || fail 'debian/msi-gc.install does not install the staged CLI'
 grep -Fq 'app/gui/build/msi-gc-gui usr/bin' "$install_file" \
   || fail 'debian/msi-gc.install does not install the staged GUI'
+
+# Every declared source must exist; a missing source breaks dpkg-buildpackage.
+while IFS= read -r source; do
+  [ -e "$ROOT/$source" ] \
+    || fail "debian/msi-gc.install source is missing: $source"
+done < <(awk 'NF && $1 !~ /^#/ { print $1 }' "$install_file")
 
 if [ "$failures" -ne 0 ]; then
   printf '%d packaging check(s) failed\n' "$failures" >&2
