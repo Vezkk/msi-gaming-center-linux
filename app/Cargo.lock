@@ -30,7 +30,6 @@ dependencies = [
  "msi-gc-superio",
  "serde",
  "serde_json",
- "thiserror",
 ]
 
 [[package]]

@@ -6,67 +6,16 @@
 //! (e.g. B908 → `NCT6685D`), applied via `SetDefinedFanCurve` /
 //! `ApplyFanCurvePointList`, persisted to registry/XML. Linux side: the
 //! in-kernel `nct6775` driver exposes the same chip through hwmon
-//! (`fanN_input` for RPM, `pwmN` + `pwmN_enable` for control).
+//! (`fanN_input` for RPM).
 //!
 //! Temperature→duty mapping below is **linear interpolation** between the
 //! vendor curve points — a documented assumption, not recovered behavior
 //! (the exact `IOControllerNCT*` register sequences were not IL-read).
 //! `--dry-run` output always shows the full table so it can be eyeballed.
 //!
-//! Every hardware write goes through [`msi_gc_core::safety::WriteGate`], and
-//! [`PwmGuard`] restores the previous PWM state afterwards (failsafe).
-
 use msi_gc_core::fanconfig::{FanConfig, FanConfigDb, FanCurve, FanCurvePoint};
-use msi_gc_core::safety::{SafetyError, WriteGate};
-use std::path::{Path, PathBuf};
+use msi_gc_core::safety::SafetyError;
 use thiserror::Error;
-
-/// Driver + chip presence (read-only).
-#[derive(Debug, PartialEq, Eq)]
-pub struct DriverStatus {
-    pub module_loaded: bool,
-    pub nct_chips: Vec<String>,
-}
-
-impl DriverStatus {
-    pub fn ready(&self) -> bool {
-        self.module_loaded && !self.nct_chips.is_empty()
-    }
-}
-
-/// Check `/sys/module/nct6775` / `/sys/module/nct6683` and scan hwmon chip
-/// names for `nct`.
-pub fn driver_status() -> DriverStatus {
-    let hwmon = Path::new("/sys/class/hwmon");
-    let loaded =
-        Path::new("/sys/module/nct6775").is_dir() || Path::new("/sys/module/nct6683").is_dir();
-    driver_status_inner(loaded, hwmon)
-}
-
-/// Same as [`driver_status`] with explicit roots (for tests).
-pub fn driver_status_from(module: &Path, hwmon: &Path) -> DriverStatus {
-    driver_status_inner(module.is_dir(), hwmon)
-}
-
-fn driver_status_inner(loaded: bool, hwmon: &Path) -> DriverStatus {
-    let mut chips = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(hwmon) {
-        let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
-        entries.sort_by_key(|e| e.file_name());
-        for e in entries {
-            let name = std::fs::read_to_string(e.path().join("name"))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default();
-            if name.to_lowercase().contains("nct") {
-                chips.push(format!("{}: {name}", e.file_name().to_string_lossy()));
-            }
-        }
-    }
-    DriverStatus {
-        module_loaded: loaded,
-        nct_chips: chips,
-    }
-}
 
 /// Curve problems that refuse an apply before any hardware is touched.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -510,11 +459,6 @@ pub fn duty_for_temp(points: &[FanCurvePoint], temp: i32) -> u8 {
     unreachable!("temp within bounds must hit a segment");
 }
 
-/// Vendor duty % → hwmon `pwmN` 0–255.
-pub fn duty_to_pwm(duty: u8) -> u8 {
-    ((duty.min(100) as u32 * 255 + 50) / 100) as u8
-}
-
 /// Tach count → RPM. Nuvoton tach clock: `RPM = 1_350_000 / count`.
 /// Count 0 (no pulses) means stopped/disconnected → 0 RPM, no division.
 pub fn rpm_from_count(count: u16) -> u32 {
@@ -588,135 +532,16 @@ pub fn model_candidates(product: &str) -> Vec<String> {
     out
 }
 
-/// One controllable PWM output found under hwmon.
-#[derive(Debug, PartialEq, Eq)]
-pub struct PwmOutput {
-    /// e.g. `/sys/class/hwmon/hwmon4`.
-    pub chip_dir: PathBuf,
-    /// PWM index, e.g. `1` for `pwm1`.
-    pub index: u32,
-}
-
-/// Find `pwmN` files (without `_enable`/`_mode` suffixes) under hwmon.
-pub fn find_pwm_outputs(hwmon: &Path) -> Vec<PwmOutput> {
-    let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(hwmon) else {
-        return out;
-    };
-    let mut chips: Vec<_> = rd.filter_map(|e| e.ok()).collect();
-    chips.sort_by_key(|e| e.file_name());
-    for chip in chips {
-        let dir = chip.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let Ok(files) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut names: Vec<String> = files
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        for name in names {
-            if let Some(idx) = name
-                .strip_prefix("pwm")
-                .filter(|r| !r.contains('_') && !r.is_empty())
-            {
-                if let Ok(index) = idx.parse::<u32>() {
-                    out.push(PwmOutput {
-                        chip_dir: dir.clone(),
-                        index,
-                    });
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Saved PWM state for failsafe restore.
-#[derive(Debug, PartialEq, Eq)]
-struct SavedPwm {
-    output: PwmOutput,
-    enable: String,
-    value: String,
-}
-
-/// Applies a fixed PWM value to all outputs and restores the previous state
-/// on [`PwmGuard::restore`] (also best-effort on drop).
-#[derive(Debug)]
-pub struct PwmGuard {
-    saved: Vec<SavedPwm>,
-}
-
-impl PwmGuard {
-    /// Take manual control: save (`pwmN_enable`, `pwmN`), write `enable=1`
-    /// (manual) + the fixed `pwm` value. Gate-checked before any IO.
-    pub fn apply(gate: WriteGate, hwmon: &Path, pwm: u8) -> Result<Self, FanError> {
-        gate.check("fan.apply").map_err(FanError::Safety)?;
-        let outputs = find_pwm_outputs(hwmon);
-        if outputs.is_empty() {
-            return Err(FanError::NoPwmOutputs);
-        }
-        let mut saved = Vec::new();
-        for output in outputs {
-            let enable_path = output.chip_dir.join(format!("pwm{}_enable", output.index));
-            let value_path = output.chip_dir.join(format!("pwm{}", output.index));
-            let enable = std::fs::read_to_string(&enable_path).unwrap_or_default();
-            let value = std::fs::read_to_string(&value_path).unwrap_or_default();
-            // Order matters: enable-manual first so the value write takes effect.
-            std::fs::write(&enable_path, "1")?;
-            std::fs::write(&value_path, pwm.to_string())?;
-            saved.push(SavedPwm {
-                output,
-                enable,
-                value,
-            });
-        }
-        Ok(PwmGuard { saved })
-    }
-
-    /// Restore saved (`enable`, `value`) pairs. Value first, then mode.
-    pub fn restore(&self) -> std::io::Result<()> {
-        for s in &self.saved {
-            let enable_path = s
-                .output
-                .chip_dir
-                .join(format!("pwm{}_enable", s.output.index));
-            let value_path = s.output.chip_dir.join(format!("pwm{}", s.output.index));
-            std::fs::write(&value_path, &s.value)?;
-            std::fs::write(&enable_path, &s.enable)?;
-        }
-        Ok(())
-    }
-
-    pub fn outputs(&self) -> Vec<(PathBuf, u32)> {
-        self.saved
-            .iter()
-            .map(|s| (s.output.chip_dir.clone(), s.output.index))
-            .collect()
-    }
-}
-
-impl Drop for PwmGuard {
-    fn drop(&mut self) {
-        let _ = self.restore();
-    }
-}
-
 /// Fan operation failures.
 #[derive(Debug)]
 pub enum FanError {
     Safety(SafetyError),
     Curve(CurveError),
-    NoPwmOutputs,
     NoSuchCurve {
         model: String,
         knob: String,
         name_type: String,
     },
-    DriverNotReady,
     Io(std::io::Error),
 }
 
@@ -725,7 +550,6 @@ impl std::fmt::Display for FanError {
         match self {
             FanError::Safety(e) => write!(f, "{e}"),
             FanError::Curve(e) => write!(f, "invalid fan curve: {e}"),
-            FanError::NoPwmOutputs => write!(f, "no pwmN outputs under hwmon (is nct6775 bound?)"),
             FanError::NoSuchCurve {
                 model,
                 knob,
@@ -736,13 +560,9 @@ impl std::fmt::Display for FanError {
                     "no {knob}/{name_type} curve for model {model} in fanconfig.xml"
                 )
             }
-            FanError::DriverNotReady => write!(
-                f,
-                "nct6775/nct6683 driver not ready (run: modprobe nct6683, as root)"
-            ),
             FanError::Io(e) => {
                 if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    write!(f, "refused: hwmon PWM control needs root")
+                    write!(f, "refused: fan io needs root")
                 } else {
                     write!(f, "fan io failed: {e}")
                 }
@@ -799,13 +619,6 @@ mod tests {
     }
 
     #[test]
-    fn duty_to_pwm_endpoints() {
-        assert_eq!(duty_to_pwm(0), 0);
-        assert_eq!(duty_to_pwm(100), 255);
-        assert_eq!(duty_to_pwm(50), 128);
-    }
-
-    #[test]
     fn tach_conversions() {
         assert_eq!(rpm_from_count(0), 0);
         assert_eq!(rpm_from_count(1350), 1000);
@@ -831,43 +644,6 @@ mod tests {
             vec!["B250 Gaming Nightblade MI3 (MS-B908)", "MS-B908", "B908"]
         );
         assert_eq!(model_candidates("B908"), vec!["B908"]);
-    }
-
-    #[test]
-    fn detects_driver_state_from_fixtures() {
-        let mut base = std::env::temp_dir();
-        base.push(format!("msi-gc-fan-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let module = base.join("module");
-        let hwmon = base.join("hwmon");
-        let chip = hwmon.join("hwmon0");
-        std::fs::create_dir_all(&module).unwrap();
-        std::fs::create_dir_all(&chip).unwrap();
-        std::fs::write(chip.join("name"), "nct6685\n").unwrap();
-        let st = driver_status_from(&module, &hwmon);
-        assert!(st.module_loaded);
-        assert_eq!(st.nct_chips.len(), 1);
-        assert!(st.ready());
-        let _ = std::fs::remove_dir_all(&base);
-        // Missing roots: not loaded, not ready, no panic.
-        let st = driver_status_from(&base.join("no-module"), &base.join("no-hwmon"));
-        assert!(!st.ready());
-    }
-
-    #[test]
-    fn apply_refused_without_gate_before_touching_hardware() {
-        let mut base = std::env::temp_dir();
-        base.push(format!("msi-gc-fan-guard-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let chip = base.join("hwmon0");
-        std::fs::create_dir_all(&chip).unwrap();
-        std::fs::write(chip.join("pwm1_enable"), "2\n").unwrap();
-        std::fs::write(chip.join("pwm1"), "150\n").unwrap();
-        let err = PwmGuard::apply(WriteGate::read_only(), &base, 100).unwrap_err();
-        assert!(matches!(err, FanError::Safety(SafetyError::WritesDisabled)));
-        // Untouched: refusal precedes IO.
-        assert_eq!(std::fs::read_to_string(chip.join("pwm1")).unwrap(), "150\n");
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1008,45 +784,6 @@ mod tests {
         let norm9 = normalize_to_hardware_points(&nine_pts, 7).unwrap();
         assert_eq!(norm9.len(), 7);
         validate_curve(&norm9).unwrap();
-    }
-
-    #[test]
-    fn guard_applies_and_restores_on_fake_hwmon() {
-        let mut base = std::env::temp_dir();
-        base.push(format!("msi-gc-fan-restore-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let chip = base.join("hwmon0");
-        std::fs::create_dir_all(&chip).unwrap();
-        std::fs::write(chip.join("pwm1_enable"), "2\n").unwrap();
-        std::fs::write(chip.join("pwm1"), "150\n").unwrap();
-        // Gate opened, but tests run non-root: PwmGuard::apply on a temp dir
-        // is writable, so this exercises the real apply/restore cycle.
-        // (Gate still requires root — bypass by testing as root OR accept
-        // RequiresRoot. Handle both like the core safety test.)
-        let gate = WriteGate::with_writes_allowed(true);
-        match gate.check("fan.apply") {
-            Ok(()) => {
-                let guard = PwmGuard::apply(gate, &base, 100).unwrap();
-                assert_eq!(std::fs::read_to_string(chip.join("pwm1")).unwrap(), "100");
-                guard.restore().unwrap();
-                assert_eq!(std::fs::read_to_string(chip.join("pwm1")).unwrap(), "150\n");
-                assert_eq!(
-                    std::fs::read_to_string(chip.join("pwm1_enable")).unwrap(),
-                    "2\n"
-                );
-            }
-            Err(SafetyError::RequiresRoot) => {
-                // Non-root CI: apply must refuse with RequiresRoot.
-                assert!(matches!(
-                    PwmGuard::apply(gate, &base, 100).unwrap_err(),
-                    FanError::Safety(SafetyError::RequiresRoot)
-                ));
-            }
-            Err(SafetyError::WritesDisabled) => {
-                panic!("opened gate must not report WritesDisabled")
-            }
-        }
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

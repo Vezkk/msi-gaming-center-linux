@@ -262,22 +262,6 @@ impl Sio {
         Ok(Some(val))
     }
 
-    /// Write one register in an explicit bank. Requires [`WriteGate`].
-    pub fn write_bank_reg(
-        &mut self,
-        gate: WriteGate,
-        bank: u8,
-        reg: u8,
-        val: u8,
-    ) -> Result<(), SioError> {
-        gate.check("fan.smartfan.write").map_err(SioError::Safety)?;
-        self.select_bank(bank).map_err(SioError::Io)?;
-        self.outb(PORT_INDEX, reg).map_err(SioError::Io)?;
-        self.outb(PORT_DATA, val).map_err(SioError::Io)?;
-        self.bank_restore().map_err(SioError::Io)?;
-        Ok(())
-    }
-
     /// SmartFan curve-table stride per control index (bank 11).
     pub const SMARTFAN_STRIDE: u8 = 24;
     /// SmartFan per-control flag reg (bank 9): bit 6 = enabled.
@@ -446,40 +430,6 @@ impl Sio {
             crit_temp: self.read_bank_reg(9, Self::smartfan_crit_reg(ci))?,
             crit_tol: self.read_bank_reg(9, Self::smartfan_crit_tol_reg(ci))?,
         })
-    }
-
-    /// Restore a snapshot (curve tables + params) inside the same trigger
-    /// envelope the vendor uses — table writes outside it are ignored.
-    pub fn smartfan_restore(
-        &mut self,
-        gate: WriteGate,
-        snap: &SmartFanSlot,
-    ) -> Result<SmartFanStatus, SioError> {
-        gate.check("fan.smartfan.write").map_err(SioError::Safety)?;
-        let ready = self.smartfan_begin(gate)?;
-        for (j, &t) in snap.table.iter().enumerate() {
-            self.bank_write(
-                11,
-                Self::SMARTFAN_STRIDE
-                    .wrapping_mul(snap.ci)
-                    .wrapping_add(j as u8),
-                t,
-            )
-            .map_err(SioError::Io)?;
-        }
-        // Duty window lives inside the same stride at +8+2j; the snapshot
-        // `table` covers the whole 24-byte stride, so one pass restores both.
-        self.bank_write(9, Self::smartfan_tol_reg(snap.ci), snap.tolerance)
-            .map_err(SioError::Io)?;
-        self.bank_write(9, snap.ci, snap.flag)
-            .map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_reg(snap.ci), snap.crit_temp)
-            .map_err(SioError::Io)?;
-        self.bank_write(9, Self::smartfan_crit_tol_reg(snap.ci), snap.crit_tol)
-            .map_err(SioError::Io)?;
-        let mut st = self.smartfan_commit(gate)?;
-        st.ready_bit6 = ready;
-        Ok(st)
     }
 
     /// Probe standard Super-IO config ports (`0x2E`, `0x4E`) for chip IDs.
