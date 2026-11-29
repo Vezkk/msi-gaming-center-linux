@@ -228,7 +228,7 @@ grep -Fq 'app/gui/build/msi-gc-gui usr/bin' "$install_file" \
 
 # Every declared source must exist; a missing source breaks dpkg-buildpackage.
 while IFS= read -r source; do
-  [ -e "$ROOT/$source" ] \
+  [ -e "$fake/$source" ] \
     || fail "debian/msi-gc.install source is missing: $source"
 done < <(awk 'NF && $1 !~ /^#/ { print $1 }' "$install_file")
 

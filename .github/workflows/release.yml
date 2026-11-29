@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pacman -U --noconfirm "$GITHUB_WORKSPACE"/artifacts/arch-package/*.pkg.tar.zst
+          pacman -U --noconfirm "$GITHUB_WORKSPACE"/artifacts/*.pkg.tar.zst
           msi-gc model
           msi-gc fan-curves
           msi-gc profiles
@@ -212,7 +212,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y "$GITHUB_WORKSPACE"/artifacts/deb-package/*.deb
+          DEBIAN_FRONTEND=noninteractive apt-get install -y "$GITHUB_WORKSPACE"/artifacts/*.deb
           msi-gc model
           msi-gc fan-curves
           msi-gc profiles
@@ -299,7 +299,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dnf install -y "$GITHUB_WORKSPACE"/artifacts/rpm-package/*.rpm
+          dnf install -y "$GITHUB_WORKSPACE"/artifacts/*.rpm
           msi-gc model
           msi-gc fan-curves
           msi-gc profiles
