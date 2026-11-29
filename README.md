@@ -46,14 +46,12 @@ the fan and light controls as untested.
 
 ## Getting started
 
-From the project folder, run:
-
-```bash
-./run.sh
-```
-
-It builds whatever is missing and then opens the panel. Run
-`./run.sh --help` to see the other options.
+Install a prebuilt package from
+[GitHub Releases](https://github.com/Vezkk/msi-gaming-center-linux/releases).
+No compilation is required: CI builds the packages, so there is no compiler or
+toolchain to set up on your machine. Packages are x86_64 only, for Arch
+(rolling), Debian 12 / Ubuntu 24.04+, and Fedora 44+. Verify the download with
+`sha256sum -c SHA256SUMS`, then open msi-gc-gui from your application menu.
 
 ## Learn more
 
