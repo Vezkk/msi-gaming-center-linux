@@ -26,7 +26,6 @@ CLI_BIN="$PROJECT_ROOT/target/release/msi-gc"
 GUI_BIN="$PROJECT_ROOT/gui/build/msi-gc-gui"
 UDEV_RULE="$PROJECT_ROOT/udev/90-msi-gc.rules"
 DESKTOP_FILE="$DIST_DIR/msi-gc.desktop"
-ICON_PNG="$PROJECT_ROOT/gui/msi-gc.png"   # optional; see below
 
 SUDOERS_DIR="/etc/sudoers.d"
 UDEV_DIR="/etc/udev/rules.d"
@@ -78,8 +77,11 @@ echo "-> installing sudoers rule to $SUDOERS_DIR/msi-gc"
 install -d -m 0750 "$SUDOERS_DIR"
 
 # Find the real user who invoked sudo (not root itself)
-REAL_USER="${SUDO_USER:-$(logname 2>/dev/null || echo kaan)}"
-REAL_USER="${REAL_USER:-kaan}"
+REAL_USER="${SUDO_USER:-$(logname 2>/dev/null || true)}"
+if [ -z "$REAL_USER" ]; then
+    echo "ERROR: cannot determine invoking user; run via sudo from a user session." >&2
+    exit 1
+fi
 
 cat > "$SUDOERS_DIR/msi-gc" <<EOF
 # MSI Gaming Center Linux — allow the GUI to elevate write commands only.
@@ -125,15 +127,6 @@ if [[ -f "$DESKTOP_FILE" ]]; then
   fi
 else
   echo "-> skipping .desktop (not found at $DESKTOP_FILE)"
-fi
-
-# ---- 6. optional icon ----
-if [[ -f "$ICON_PNG" ]]; then
-  install -d -m 0755 "/usr/share/icons/hicolor/256x256/apps"
-  install -m 0644 "$ICON_PNG" "/usr/share/icons/hicolor/256x256/apps/msi-gc.png"
-  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-    gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
-  fi
 fi
 
 echo ""

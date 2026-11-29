@@ -53,3 +53,11 @@ __pycache__/
 *.cred
 *.enc
 
+# Reverse-engineering raw dumps: keep out of the public tree
+mcp_*.json
+msiled_*.json
+*_il.txt
+
+# Local plan-execution scratch
+.superpowers/
+

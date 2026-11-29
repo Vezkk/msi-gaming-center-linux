@@ -3,7 +3,7 @@ Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Native Linux control panel for MSI gaming PCs
 License:        MIT
-URL:            https://github.com/kaan/msi-gaming-center-linux
+URL:            https://github.com/Vezkk/msi-gaming-center-linux
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo rust qt6-qtbase-devel qt6-qttools-devel
@@ -64,5 +64,5 @@ fi
 %{_unitdir}/msi-gc-restore.service
 
 %changelog
-* Fri Nov 06 2026 Kaan <kaan@localhost> - 0.3.0-1
+* Fri Nov 06 2026 Vezk - 0.3.0-1
 - Initial release with Polkit authorization and systemd restoration unit.

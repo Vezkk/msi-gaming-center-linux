@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (superio crate, cli crate), C++17 / Qt6 (Widgets, QSettings, QFileSystemWatcher, QProcess)
 
-**Spec:** [docs/superpowers/specs/2026-11-18-led-state-tracking-design.md](file:///home/kaan/Projects/msi-gaming-center-linux/docs/superpowers/specs/2026-11-18-led-state-tracking-design.md)
+**Spec:** [2026-11-18-led-state-tracking-design.md](../specs/2026-11-18-led-state-tracking-design.md)
 
 ## Global Constraints
 - Read operations (`msi-gc led status`, `probe`, `list`) must remain completely unprivileged and safe to run at any time.

@@ -1,7 +1,7 @@
 # Distributing msi-gc-gui
 
 The app is two binaries (Rust CLI + Qt GUI) plus system integration
-(sudoers rule, udev rule, `.desktop`). There are two distribution routes:
+(Polkit policy, udev rule, `.desktop`). There are two distribution routes:
 
 | Route | Effort | Updates via |
 |-------|--------|-------------|
@@ -17,14 +17,13 @@ automatically like any other system package.
 
 Files in `app/packaging/`:
 - `PKGBUILD` — builds both binaries, installs to `/usr/bin`
-- `msi-gc.install` — post-install hooks (sudoers user, udev reload, desktop DB)
-- `sudoers.msi-gc` — sudoers template
+- `msi-gc.install` — post-install hooks (driver load, udev reload, desktop DB)
 - `msi-gc.desktop` — app menu entry
 
 ### Build and install locally
 
 ```bash
-cd /home/kaan/Projects/msi-gaming-center-linux/app/packaging
+cd app/packaging
 makepkg -si
 ```
 
@@ -49,7 +48,7 @@ sudo pacman -Syu    # updates msi-gc automatically with the system
    git clone https://aur.archlinux.org/msi-gc.git
    cd msi-gc
    cp /path/to/PKGBUILD .SRCINFO .
-   git add PKGBUILD .SRCINFO msi-gc.install sudoers.msi-gc msi-gc.desktop
+   git add PKGBUILD .SRCINFO msi-gc.install msi-gc.desktop
    git commit -m "Initial release"
    git push
    ```
@@ -61,20 +60,22 @@ sudo pacman -Syu    # updates msi-gc automatically with the system
    ```
    and it updates automatically with `pacman -Syu`.
 
-### Security model (unchanged)
+### Security model
 
 - GUI never runs as root.
-- Write commands elevate per-command via `sudo -n`; backend `WriteGate`
+- Write commands elevate through Polkit (`pkexec`); backend `WriteGate`
   requires root + MSI model match before any port IO.
-- The `msi-gc.install` post-install script creates
-  `/etc/sudoers.d/msi-gc` (0440) with the installing user's name.
+- The package installs `/usr/share/polkit-1/actions/org.msi_gc.control-hardware.policy`
+  and `/usr/share/polkit-1/rules.d/50-msi-gc.rules` for active local desktop sessions.
+- The tarball route still uses a per-user NOPASSWD sudoers rule; prefer the
+  package route on multi-user systems.
 
 ---
 
 ## Route 2: Tarball + install script
 
 Files in `app/dist/`:
-- `install.sh` — copies binaries, installs sudoers/udev/desktop
+- `install.sh` — copies binaries, installs sudoers/udev/desktop rules
 - `DISTRIBUTE.md` — full instructions
 
 ```bash

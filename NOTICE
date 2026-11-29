@@ -1,0 +1,20 @@
+NOTICE
+
+This project contains original code licensed under the MIT License (LICENSE).
+
+Reverse-engineered protocol details in ARCHITECTURE.md and the Rust/C++
+implementations were derived from publicly distributed MSI Gaming Center
+0.0.2.78 software. Raw disassembly dumps and
+metadata exports were removed from the public tree; the analysis notes remain.
+
+The files under app/fixtures/ are vendor configuration data copied from the
+Gaming Center installation. They are used at runtime to resolve fan curves,
+gaming profiles, and the supported-game list. They are not original work and
+remain subject to their owner's rights.
+
+MSI, Gaming Center, Mystic Light, and Nuvoton are trademarks of their
+respective owners. This project is not affiliated with, endorsed by, or
+sponsored by any of them.
+
+Hardware can be damaged by incorrect fan or voltage settings. Use --dry-run
+before every new write operation and read app/docs/HARDWARE_RUNBOOK.md first.

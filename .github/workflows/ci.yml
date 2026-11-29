@@ -63,3 +63,6 @@ jobs:
         run: |
           QT_QPA_PLATFORM=offscreen app/gui/build/msi-gc-gui --selftest
           QT_QPA_PLATFORM=offscreen app/gui/build/msi-gc-gui --smoke
+
+      - name: Public Release Hygiene Checks
+        run: bash scripts/tests/tst_public_scrub.sh

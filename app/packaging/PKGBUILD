@@ -1,14 +1,14 @@
-# Maintainer: kaan <kaan@localhost>
+# Maintainer: Vezk
 pkgname=msi-gc
 pkgver=0.3.0
 pkgrel=1
 pkgdesc="Native Linux control panel for MSI gaming PCs — LEDs, HDD activity LED, and fan curves (Super-IO /dev/port backend)"
 arch=(x86_64)
-url="https://github.com/kaan/msi-gaming-center-linux"
+url="https://github.com/Vezkk/msi-gaming-center-linux"
 license=('MIT')
 depends=('qt6-base' 'polkit')
 makedepends=('rust' 'cargo' 'qt6-tools')
-source=("git+https://github.com/kaan/msi-gaming-center-linux.git#tag=v${pkgver}")
+source=("git+https://github.com/Vezkk/msi-gaming-center-linux.git#tag=v${pkgver}")
 sha256sums=('SKIP')
 install=msi-gc.install
 

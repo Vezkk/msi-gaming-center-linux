@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Gaming Center
-Exec=env "WINEPREFIX=/home/kaan/.wine" wine "C:\\\\Program Files\\\\WMIHook\\\\WMIHookBtnFn\\\\GamingCenter.exe"
-Type=Application
-StartupNotify=true
-Path=/home/kaan/.wine/drive_c/Program Files/WMIHook/WMIHookBtnFn/
-Icon=8B65_GamingCenter.exe1_75AB262A8EFE468F9144A837B82F345C.0
-StartupWMClass=gamingcenter.exe

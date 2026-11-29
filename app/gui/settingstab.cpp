@@ -43,7 +43,7 @@ SettingsTab::SettingsTab(QWidget *parent) : QWidget(parent) {
         tr("Restore BIOS fan curves when the app closes"), lifeGroup);
     m_restoreFans->setToolTip(tr(
         "Runs `sudo msi-gc fan restore` on quit; the snapshot is taken from the "
-        "BIOS tables when a Fan Apply runs (smartfan-ci1.bin under root's cache)"));
+        "BIOS tables when a Fan Apply runs (smartfan-slot1.bak under root's cache)"));
     m_applyOnStart = new QCheckBox(
         tr("Re-apply last LED color/effect at launch"), lifeGroup);
     m_applyOnStart->setToolTip(tr(
@@ -84,7 +84,7 @@ SettingsTab::SettingsTab(QWidget *parent) : QWidget(parent) {
     info->addRow(tr("Authorization:"),
                  new QLabel(QStringLiteral("Polkit (org.msi_gc.control-hardware / pkexec)"), infoGroup));
     info->addRow(tr("Fan snapshot:"),
-                 new QLabel(tr("~/.cache/msi-gc/smartfan-ci1.bin (root's cache when run via sudo)"), infoGroup));
+                 new QLabel(tr("~/.cache/msi-gc/smartfan-slot1.bak (root's cache when run via sudo)"), infoGroup));
     layout->addWidget(infoGroup);
     layout->addStretch();
 }

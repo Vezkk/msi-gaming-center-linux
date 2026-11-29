@@ -5,12 +5,12 @@
 - GhidraMCP 2.0 repo at GhidraMCP/ (venv fixed, `pyghidra 3.1` + `dnfile 0.18.0` installed)
 - GUI project: GhidraProject/GamingCenter (binary imported, 303 s analysis, db 20 MB)
 - Headless MCP project: GhidraHeadless/GamingCenterHeadless (used for all MCP queries)
-- Old broken GamingCenter.gpr removed; token file github_msi.txt deleted (security fix)
+- Old broken GamingCenter.gpr removed; obsolete credential artifacts deleted
 
 ## MCP: yes, used (headless mode)
 - GUI backend :8080 never listened (project open but no program in CodeBrowser; last listen in logs 12:23). Plugin zip IS installed (`~/.config/ghidra/.../Extensions/GhidraMCP/` + `<EXTENSION NAME="GhidraMCP"/>` in `_code_browser.tcd`).
 - Headless MCP worked first try: `HeadlessSession` + `DeferredBackend`, jar `/tmp/plugin_extract/GhidraMCP/lib/GhidraMCP.jar`
-- Evidence: `mcp_re_results.json` (program_info/segments/imports/exports/functions/classes/strings) + `mcp_deep_results.json` (19 function searches, 2,354/2,354 functions paginated, 18 string filters, 6 decompiles) in this folder
+- Evidence archived privately (program_info/segments/imports/exports/functions/classes/strings, 19 function searches, 2,354 functions paginated, 18 string filters, 6 decompiles); not distributed with this repository
 
 ## Binary (verified via MCP program_info + dnfile)
 - GamingCenter v0.0.2.78, PE32 i386 .NET, base 0x00400000, 7,741,944 bytes

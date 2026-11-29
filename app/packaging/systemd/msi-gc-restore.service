@@ -2,7 +2,7 @@
 Description=MSI Gaming Center Hardware Profile Restoration
 After=systemd-modules-load.service
 Wants=systemd-modules-load.service
-ConditionPathExists=/root/.cache/msi-gc/smartfan-ci1.bin
+ConditionPathExists=/root/.cache/msi-gc/smartfan-slot1.bak
 
 [Service]
 Type=oneshot

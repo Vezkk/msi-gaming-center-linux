@@ -4,13 +4,14 @@ from pathlib import Path
 from ghidra_mcp.backend import DeferredBackend
 from ghidra_mcp.headless import HeadlessOptions, HeadlessSession
 
-BINARY = Path("/home/kaan/Projects/msi-gaming-center-linux/gaming-center-0.0.2.78/extracted/app/gamingcenter.exe")
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "gaming-center-0.0.2.78/extracted/app/gamingcenter.exe"
 OUT = Path("/tmp/mcp_deep_results.json")
 JAR = Path("/tmp/plugin_extract/GhidraMCP/lib/GhidraMCP.jar")
 
 opts = HeadlessOptions(
     binary=BINARY,
-    project_dir=Path("/home/kaan/Projects/msi-gaming-center-linux/GhidraHeadless"),
+    project_dir=ROOT / "GhidraHeadless",
     project_name="GamingCenterHeadless",
     analyze=True,
     save=False,

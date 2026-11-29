@@ -85,9 +85,10 @@ sudo ./target/debug/msi-gc fan apply --knob=Gaming --allow-writes
 ```
 
 - Expect `fan apply ok: temp=… duty=… pwm=… outputs=… (restored)`.
-- v1 apply is a **snapshot**: it sets PWM for the current temp and restores
-  firmware control immediately (failsafe). Sustained control needs re-runs
-  or a future daemon. Watch temps (`sensors`) throughout.
+- apply programs the Super-IO Smart Fan table and commits it; the readback
+  is verified. It is not a temporary PWM override. Revert with
+  `fan restore`, which reprograms the saved snapshot. Watch temps
+  (`sensors`) throughout.
 
 ## 6. GUI (as your user — never as root)
 
@@ -122,8 +123,8 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
     installs the system-wide Polkit policy and rule.
 - Dry-run/Preview buttons never elevate.
 - Command logs are hidden by default. Settings → **Enable logs** shows each
-  tab's CLI output under its buttons (Monitor/Profiles keep their readout
-  only while logs are on).
+  tab's CLI output under its buttons. The Fans tab keeps its live temperature
+  readout regardless.
 - Settings tab:
   - *Turn LEDs off when the app closes* → `pkexec msi-gc led off` on quit.
   - *Restore BIOS fan curves when the app closes* → `pkexec msi-gc fan
@@ -138,11 +139,3 @@ MSI_GC_BIN=$PWD/target/release/msi-gc ./gui/build/msi-gc-gui
     action restores BIOS curves and the saved curve is reapplied at next launch.
   - Read-only block: backend CLI path, write-gate rule, Polkit rule, fan
     snapshot path. State lives in `~/.config/msi-gc-linux/…​.ini`.
-
-## Outstanding user action (not code)
-
-- The exposed GitHub token file (`github_msi.txt`) was deleted from disk,
-  but deletion ≠ revocation: if that PAT was live, revoke it at
-  github.com → Settings → Developer settings → Personal access tokens.
-  Repo sweep shows no remaining secret material (only dnfile metadata
-  "token" references and the deletion note in `RE_STATUS.md`).

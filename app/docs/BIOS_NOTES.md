@@ -4,14 +4,19 @@ Grounded in RE (`ARCHITECTURE.md` §§12–13, 16–17). These are behaviors the
 Linux port deliberately does **not** replicate — read before expecting the
 vendor app's persistence semantics.
 
-## Settings are not persisted (by design, v1)
+## Settings persist in user config, but not before login
 
 - On Windows the vendor stack round-trips LED settings through the registry
   (`Software\MSI\WMIHookBtnFn\LEDBar`) and fan curves through registry + XML
-  (`WriteCurrentModelFanConfigToXml`). There is no registry on Linux and v1
-  writes no state files: **every LED/fan setting is lost on reboot**.
-- Re-apply after boot (CLI one-liners or the GUI Apply buttons). A systemd
-  unit for boot-time apply is future work, not v1.
+  (`WriteCurrentModelFanConfigToXml`).
+- On Linux the last LED state and fan curve live in
+  `~/.config/msi-gc-linux/msi-gc.conf`. The GUI replays them when it starts.
+  That is application startup, not boot: nothing reapplies them before login.
+- `msi-gc fan restore` restores a BIOS Smart Fan snapshot taken by an earlier
+  `fan apply`. `app/packaging/systemd/msi-gc-restore.service` runs it at boot
+  only when that snapshot exists.
+- For boot-time curves, add an autostart entry that launches the GUI or runs
+  `msi-gc fan apply --allow-writes`.
 
 ## Sleep (S3): firmware wins
 

@@ -9,7 +9,8 @@
 # 5. QTest GUI unit test execution (app/gui/tests/tst_gui)
 # 6. Qt GUI headless selftest (--selftest)
 # 7. Qt GUI headless smoke test (--smoke)
-# 8. Non-destructive live CLI verification (model, sensors, led status, fan tach)
+# 8. Public-release hygiene checks (personal paths, RE dumps, identity, license)
+# 9. Non-destructive live CLI verification (model, sensors, led status, fan tach)
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -70,7 +71,11 @@ step "Gate 7: Running Qt GUI headless smoke test..."
 QT_QPA_PLATFORM=offscreen "$APP/gui/build/msi-gc-gui" --smoke || fail "GUI smoke test failed!"
 pass "GUI headless smoke test passed."
 
-step "Gate 8: Non-destructive live CLI verification on host..."
+step "Gate 8: Running public-release hygiene checks..."
+bash "$ROOT/scripts/tests/tst_public_scrub.sh" || fail "Public-release hygiene checks failed!"
+pass "Public-release hygiene checks passed."
+
+step "Gate 9: Non-destructive live CLI verification on host..."
 CLI_BIN="$APP/target/release/msi-gc"
 if [ ! -x "$CLI_BIN" ]; then
     (cd "$APP" && cargo build --release)

@@ -14,9 +14,9 @@ Date: 2026-10-16 · Methods: Ghidra 12.1.2 + GhidraMCP 2.0 (headless) + dnfile 0
 GUI backend on `:8080` never started (project open, but no program open in CodeBrowser, so `GhidraMCPPlugin.init()` never ran; logs confirm last listen 12:23, none after 13:53 project open).
 Instead used GhidraMCP **headless** (`HeadlessSession` + `DeferredBackend`, PyGhidra 3.1, jar `/tmp/plugin_extract/GhidraMCP/lib/GhidraMCP.jar`, project `GhidraHeadless/GamingCenterHeadless`):
 - `program_info`: 2,354 functions, x86:LE:32/windows, entry points `0041c9a5`, `00b42106`
-- `functions` full pagination (5 pages, all 2,354 names saved in `mcp_deep_results.json`)
+- `functions` full pagination (5 pages, all 2,354 names captured; raw export archived privately)
 - `search_functions_by_name` × 19 terms; `strings` × 18 filters; `decompile_function_by_address` × 6; `function`/`xrefs_to` for fan/LED getters
-- Raw evidence: `mcp_re_results.json`, `mcp_deep_results.json` in this folder
+- Raw evidence archived privately; not distributed with this repository
 
 ## 3. Critical tool finding: Ghidra cannot decompile this binary
 All managed methods decompile as garbage (`/* .NET CLR Managed Code */` + x86-decoded MSIL, "bad instruction data", 7-byte stub bodies, e.g. `get_FanControllerEnabled @ 00402479`). Ghidra/MCP is the wrong decompiler for .NET. Real type/method data below comes from dnfile parsing of the metadata tables, cross-checked against MCP function-name/string listings (which match: `get_FanControllerEnabled`, `FanExtreme`, `GamingCenter.CtrlLEDBar.Control`, …).
@@ -335,7 +335,7 @@ SW color regs).
   hardware-monitor RPM at idle (≈840 ⇒ count=RPM; ≈1600 ⇒ 1350000/N).
 - `fan apply` (Gaming, ci=1): table readback matched, tach steady
   (~1600 RPM), temps stable. Backups at `/root/.cache/msi-gc/
-  smartfan-ciN.bin` (sudo sets HOME=/root). `fan restore` verified
+  smartfan-slotN.bak` (sudo sets HOME=/root). `fan restore` verified
   with post-write readback match (lesson: never report ok without it).
 
 ## 11. Open items / risks

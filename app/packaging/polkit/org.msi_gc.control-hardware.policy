@@ -4,7 +4,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>MSI Gaming Center Linux</vendor>
-  <vendor_url>https://github.com/kaan/msi-gaming-center-linux</vendor_url>
+  <vendor_url>https://github.com/Vezkk/msi-gaming-center-linux</vendor_url>
   <icon_name>msi-gc</icon_name>
 
   <action id="org.msi_gc.control-hardware">

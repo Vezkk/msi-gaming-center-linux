@@ -1,10 +1,10 @@
 Source: msi-gc
 Section: utils
 Priority: optional
-Maintainer: Kaan <kaan@localhost>
+Maintainer: Vezk
 Build-Depends: debhelper-compat (= 13), cargo, rustc, qt6-base-dev, qt6-tools-dev
 Standards-Version: 4.6.2
-Homepage: https://github.com/kaan/msi-gaming-center-linux
+Homepage: https://github.com/Vezkk/msi-gaming-center-linux
 
 Package: msi-gc
 Architecture: amd64

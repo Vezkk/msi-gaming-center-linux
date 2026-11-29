@@ -4,13 +4,14 @@ from pathlib import Path
 from ghidra_mcp.backend import DeferredBackend
 from ghidra_mcp.headless import HeadlessOptions, HeadlessSession
 
-BINARY = Path("/home/kaan/Projects/msi-gaming-center-linux/gaming-center-0.0.2.78/extracted/app/msileddll.dll")
-OUT = Path("/home/kaan/Projects/msi-gaming-center-linux/msiled_caller.json")
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "gaming-center-0.0.2.78/extracted/app/msileddll.dll"
+OUT = ROOT / "msiled_caller.json"
 JAR = Path("/tmp/plugin_extract/GhidraMCP/lib/GhidraMCP.jar")
 
 opts = HeadlessOptions(
     binary=BINARY,
-    project_dir=Path("/home/kaan/Projects/msi-gaming-center-linux/GhidraHeadlessLED"),
+    project_dir=ROOT / "GhidraHeadlessLED",
     project_name="MSILedDll",
     analyze=True, save=False,
     ghidra_install_dir=Path("/opt/ghidra"), extension_jar=JAR,
