@@ -4,6 +4,20 @@ A control panel for MSI gaming desktops, made for Linux. It lets you change
 the colored light bars, make the hard drive light follow disk activity, and
 choose how fast the fans run — without booting into Windows.
 
+## Screenshots
+
+Fan curves and presets:
+
+![Fan curve editor](docs/images/fans-tab.png)
+
+RGB lights, effects, and quick colours:
+
+![RGB light settings](docs/images/led-tab.png)
+
+Settings and machine safety information:
+
+![Settings tab](docs/images/settings-tab.png)
+
 ## Who it is for
 
 This is an early, experimental project. Testing was done by me on
